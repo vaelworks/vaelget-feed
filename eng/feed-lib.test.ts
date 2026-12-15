@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { tmpdir as osTmpdir } from "node:os";
 
 import {
   assertHttpsUrl,
@@ -242,6 +243,30 @@ test("HTTPS guard: Zig, Temurin, and Dotnet parsers reject non-HTTPS URLs", () =
       binary: { architecture: "x64", os: "linux", image_type: "jdk", package: { checksum: hex, link: "http://example.invalid/jdk.tar.gz", name: "jdk.tar.gz" } },
     }])),
   );
+  assert.throws(() =>
+    parseDotnetReleasesIndexJson(JSON.stringify({
+      "releases-index": [
+        { "channel-version": "10.0", "releases.json": "http://example.invalid/10.0/releases.json" },
+      ],
+    }), "10.0"),
+  );
+  assert.throws(() =>
+    parseDotnetReleasesJson(JSON.stringify({
+      "latest-sdk": "10.0.405",
+      releases: [
+        {
+          sdks: [
+            {
+              version: "10.0.405",
+              files: [
+                { name: "dotnet-sdk-10.0.405-linux-x64.tar.gz", rid: "linux-x64", url: "http://example.invalid/gnu.tar.gz", hash: hex.repeat(2) },
+              ],
+            },
+          ],
+        },
+      ],
+    })),
+  );
   assert.throws(() => assertHttpsUrl("http://example.invalid/x", "test URL"));
   assert.equal(assertHttpsUrl("https://example.invalid/x"), "https://example.invalid/x");
 });
@@ -288,6 +313,15 @@ test("decideFeedSigning: fail-closed signing and pubkey verification policy", ()
   assert.equal(withPub.shouldSign, true);
   // Pubkey present, signing needed, no key: fail closed.
   assert.throws(() => decideFeedSigning({ ...base, hasPubkey: true, needsSign: true }));
+  // Needs signing, no key, no pubkey (unsigned bootstrap gap): fail closed
+  // unless allowUnsigned is explicitly true.
+  assert.throws(() =>
+    decideFeedSigning({ needsSign: true, forceResign: false, requireFeedSig: false, hasSigningKey: false, hasPubkey: false, hasSig: false, allowUnsigned: false }),
+  );
+  assert.deepEqual(
+    decideFeedSigning({ needsSign: true, forceResign: false, requireFeedSig: false, hasSigningKey: false, hasPubkey: false, hasSig: false, allowUnsigned: true }),
+    { shouldSign: false, shouldRequireSig: false, verifyWithPubkey: false },
+  );
 });
 
 test("normalizeLogLevel and resolveTmpRoot: workflow/env policy helpers", () => {
@@ -296,9 +330,14 @@ test("normalizeLogLevel and resolveTmpRoot: workflow/env policy helpers", () => 
   assert.equal(normalizeLogLevel("VERBOSE"), "verbose");
   assert.equal(normalizeLogLevel("trace"), "trace");
   assert.throws(() => normalizeLogLevel("loud"));
+  // RUNNER_DEBUG=1 upgrades normal -> verbose, never downgrades trace.
+  assert.equal(normalizeLogLevel(undefined, "1"), "verbose");
+  assert.equal(normalizeLogLevel("normal", "1"), "verbose");
+  assert.equal(normalizeLogLevel("normal", "0"), "normal");
+  assert.equal(normalizeLogLevel("trace", "1"), "trace");
   assert.equal(resolveTmpRoot("/custom/tmp"), "/custom/tmp");
-  assert.equal(resolveTmpRoot(""), "/tmp");
-  assert.equal(resolveTmpRoot(null), "/tmp");
+  assert.equal(resolveTmpRoot(""), osTmpdir());
+  assert.equal(resolveTmpRoot(null), osTmpdir());
 });
 
 test("renderUpstreamTs: emits deterministic sorted upstream module", () => {

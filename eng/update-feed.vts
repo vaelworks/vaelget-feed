@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "vael:crypto";
 import { get as envGet } from "vael:env";
 import { exec, whichSync } from "vael:exec";
 import { download, fetch } from "vael:fetch";
-import { chmod, open, readTextFile, rm, stat, writeFileAtomic } from "vael:fs";
+import { chmod, mkdir, open, readTextFile, rm, stat, writeFileAtomic } from "vael:fs";
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -450,10 +450,21 @@ function allowUnverifiedHttpsFallback(): boolean {
   return envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") === "1";
 }
 
-/** Random temp path under TMPDIR (fallback /tmp) using crypto randomness. */
-function randomTempPath(prefix: string, suffix: string): string {
+/**
+ * Private per-operation temp directory under TMPDIR (fallback: OS temp dir)
+ * with a CSPRNG name and mode 0o700, for ephemeral signing keys and download
+ * probes. Callers must remove it in `finally` (see removePrivateTmpDir).
+ */
+async function createPrivateTmpDir(): Promise<string> {
   const hex = Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, "0")).join("");
-  return join(resolveTmpRoot(envGet("TMPDIR")), `${prefix}-${hex}${suffix}`);
+  const dir = join(resolveTmpRoot(envGet("TMPDIR")), `vaelget-feed-${hex}`);
+  await mkdir(dir, { mode: 0o700 });
+  await chmod(dir, 0o700);
+  return dir;
+}
+
+async function removePrivateTmpDir(dir: string): Promise<void> {
+  await rm(dir, { recursive: true }).catch(() => {});
 }
 
 async function fetchText(url: string, opts?: { bearerToken?: string; headers?: Record<string, string> }): Promise<string> {
@@ -512,7 +523,8 @@ async function fetchVerifiedSha256(
   if (!opts.expectedSha256 && !opts.expectedSha512 && !allowUnverifiedHttpsFallback()) {
     throw new Error(`fail-closed checksum provenance for ${url}: no expected SHA-256/SHA-512 and ALLOW_UNVERIFIED_HTTPS_FALLBACK is not 1`);
   }
-  const tmp = randomTempPath("vaelget-feed-probe", ".bin");
+  const privateDir = await createPrivateTmpDir();
+  const tmp = join(privateDir, "probe.bin");
   logTrace(`download probe ${url} -> ${tmp}`);
   try {
     const dl = await download(url, tmp, {
@@ -534,7 +546,7 @@ async function fetchVerifiedSha256(
       provenance: opts.expectedSha256 ? "github-asset-digest-verified" : "https-computed",
     };
   } finally {
-    await rm(tmp).catch(() => {});
+    await removePrivateTmpDir(privateDir);
   }
 }
 
@@ -903,6 +915,7 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
     hasSigningKey: Boolean(pem),
     hasPubkey: hasPub,
     hasSig,
+    allowUnsigned: envGet("ALLOW_UNSIGNED_FEED") === "1",
   });
   logVerbose(
     `signing decision: needsSign=${needsSign} shouldSign=${decision.shouldSign} shouldRequireSig=${decision.shouldRequireSig} hasPub=${hasPub} hasSig=${hasSig}`,
@@ -910,13 +923,14 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
   logTrace(`TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))} LOG_LEVEL=${currentLogLevel}`);
 
   if (decision.shouldSign && pem) {
-    const keyPath = randomTempPath("vaelget-feed-signing", ".key");
+    const privateDir = await createPrivateTmpDir();
+    const keyPath = join(privateDir, "signing.key");
     try {
       await writeFileAtomic(keyPath, pem, { mode: 0o600 });
       await chmod(keyPath, 0o600);
       (await exec([vgetBin, "registry", "sign", "./feed", "--key", keyPath, "--expires-in", "14d"])).validate();
     } finally {
-      await rm(keyPath).catch(() => {});
+      await removePrivateTmpDir(privateDir);
     }
   }
 
@@ -928,9 +942,9 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
 }
 
 async function main(): Promise<void> {
-  currentLogLevel = normalizeLogLevel(envGet("LOG_LEVEL"));
-  logVerbose(`LOG_LEVEL=${currentLogLevel} TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))}`);
-  logTrace(`FORCE_REFRESH=${envGet("FORCE_REFRESH") ?? ""} FORCE_RESIGN=${envGet("FORCE_RESIGN") ?? ""} REQUIRE_FEED_SIG=${envGet("REQUIRE_FEED_SIG") ?? ""} ALLOW_UNVERIFIED_HTTPS_FALLBACK=${envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") ?? ""}`);
+  currentLogLevel = normalizeLogLevel(envGet("LOG_LEVEL"), envGet("RUNNER_DEBUG"));
+  logVerbose(`LOG_LEVEL=${currentLogLevel} RUNNER_DEBUG=${envGet("RUNNER_DEBUG") ?? ""} TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))}`);
+  logTrace(`FORCE_REFRESH=${envGet("FORCE_REFRESH") ?? ""} FORCE_RESIGN=${envGet("FORCE_RESIGN") ?? ""} REQUIRE_FEED_SIG=${envGet("REQUIRE_FEED_SIG") ?? ""} ALLOW_UNSIGNED_FEED=${envGet("ALLOW_UNSIGNED_FEED") ?? ""} ALLOW_UNVERIFIED_HTTPS_FALLBACK=${envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") ?? ""}`);
   const vgetBin = envGet("VGET_BIN") || "vget";
   const feedBaseUrl = envGet("FEED_BASE_URL") || DEFAULT_FEED_BASE_URL;
   const filter = (envGet("PKG_FILTER") || "").trim();

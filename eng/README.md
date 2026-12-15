@@ -35,6 +35,7 @@ Optional environment variables for `eng/update-feed.vts`:
 - `FORCE_RESIGN`: Set to `"true"` to force re-signing `feed.json`.
 - `REQUIRE_FEED_SIG`: Set to `"true"` to fail closed if `feed.json.sig` is missing or cannot be verified against `./vaelget-feed.pub`. When `FORCE_RESIGN=true` or `REQUIRE_FEED_SIG=true` and `VAELGET_FEED_SIGNING_KEY` is missing, the script throws. Whenever `./vaelget-feed.pub` exists, verification always passes `--pubkey ./vaelget-feed.pub --require-sig`.
 - `FORCE_REFRESH`: Set to `"true"` to bypass reuse of previously verified upstream entries and force re-verification.
-- `TMPDIR`: Directory for download probes and the ephemeral `0o600` signing key file. Random suffixes are appended; falls back to `/tmp` when unset.
-- `LOG_LEVEL`: Set to `normal`, `verbose`, or `trace` (default `normal`) to control diagnostics from `eng/update-feed.vts`.
+- `ALLOW_UNSIGNED_FEED`: Set to `"1"` only for an explicit unsigned bootstrap (no signing key/pubkey committed yet). Unset (default), the script fails closed whenever the feed needs signing but `VAELGET_FEED_SIGNING_KEY` is missing, even when `./vaelget-feed.pub` does not exist yet.
+- `TMPDIR`: Parent directory for download probes and the ephemeral signing key. Each operation creates a private per-operation directory (mode `0o700`, CSPRNG name) under it and removes it in `finally`; falls back to the OS temp directory (`node:os` `tmpdir()`) when unset.
+- `LOG_LEVEL`: Set to `normal`, `verbose`, or `trace` (default `normal`) to control diagnostics from `eng/update-feed.vts`. `RUNNER_DEBUG=1` (GitHub Actions step debugging) upgrades `normal` to `verbose`.
 - `ALLOW_UNVERIFIED_HTTPS_FALLBACK`: Set to `"1"` to explicitly allow the `https-computed` checksum fallback when neither an upstream checksum nor a valid GitHub `asset.digest` exists. Unset (default), the script fails closed in that case.

@@ -37,8 +37,10 @@ require_signatures = false
 | `deno` | `denoland/deno` | `bin` (`deno`) | Linux x64/arm64, macOS x64/arm64, Windows x64/arm64 |
 | `zig` | `ziglang.org/download/index.json` | `app/` (`app` on `PATH`, `zig` shim) | Linux x64/arm64, macOS x64/arm64, Windows x64/arm64 |
 | `uv` | `astral-sh/uv` | `bin` (`uv`, `uvx`, plus `uvw.exe` on Windows) | Linux x64/arm64 (gnu+musl), macOS x64/arm64, Windows x64/arm64 |
-| `temurin` | Adoptium Temurin JDK 21 LTS | `app/` (`JAVA_HOME`, `java`/`javac`/`jar`/`jshell` shims) | Linux x64/arm64, macOS x64/arm64, Windows x64/arm64 |
+| `temurin` | Adoptium Temurin JDK 21 LTS | `app/` (`JAVA_HOME`, `java`/`javac`/`jar`/`jshell` shims) | Linux x64/arm64, macOS x64/arm64, Windows x64 (Windows arm64 omitted whenever upstream lags the anchor patch release) |
 | `dotnet` | .NET 10 SDK (LTS) | `app/` (`DOTNET_ROOT`, `dotnet` shim) | Linux x64/arm64 (gnu+musl), macOS x64/arm64, Windows x64/arm64 |
+
+Note: Temurin Windows arm64 is omitted whenever upstream lags the anchor patch release, rather than mixing an older JDK patch under the advertised package version.
 
 ### Cross-Platform Developer CLIs (23)
 

@@ -11,6 +11,10 @@ on:
         type: string
         default: ""
         description: "Optional single package id to validate (empty validates all)"
+      test_filter:
+        type: string
+        default: ""
+        description: "Optional test-name filter forwarded to the test runner (empty runs all tests)"
       log_level:
         type: choice
         default: normal
@@ -62,14 +66,25 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
           LOG_LEVEL: ${{ inputs.log_level }}
+          TEST_FILTER: ${{ inputs.test_filter }}
+          RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
         run: |
           set -euo pipefail
-          echo "log_level=${LOG_LEVEL:-normal}"
-          if [ "${LOG_LEVEL:-normal}" != "normal" ]; then
-            echo "verbose/trace diagnostics requested via workflow_dispatch log_level=${LOG_LEVEL}"
+          effective_log_level="${LOG_LEVEL:-normal}"
+          if [ "${RUNNER_DEBUG:-}" = "1" ] && [ "$effective_log_level" = "normal" ]; then
+            effective_log_level="verbose"
+          fi
+          echo "log_level=${LOG_LEVEL:-normal} effective_log_level=${effective_log_level} runner_debug=${RUNNER_DEBUG:-}"
+          if [ "$effective_log_level" != "normal" ]; then
+            echo "verbose/trace diagnostics requested (log_level=${LOG_LEVEL:-normal}, RUNNER_DEBUG=${RUNNER_DEBUG:-})"
           fi
           vjs eng/check-action-pins.vts
-          vjs test eng/feed-lib.test.ts
+          if [ -n "${TEST_FILTER:-}" ]; then
+            echo "test_filter=${TEST_FILTER}"
+            vjs TEST_FILTER="${TEST_FILTER}" test eng/feed-lib.test.ts
+          else
+            vjs test eng/feed-lib.test.ts
+          fi
 
       - name: Check out pinned vaelget
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,9 +107,14 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: "0"
           PKG_FILTER: ${{ inputs.package }}
           LOG_LEVEL: ${{ inputs.log_level }}
+          RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
         run: |
           set -euo pipefail
-          echo "log_level=${LOG_LEVEL:-normal} package=${PKG_FILTER:-all}"
+          effective_log_level="${LOG_LEVEL:-normal}"
+          if [ "${RUNNER_DEBUG:-}" = "1" ] && [ "$effective_log_level" = "normal" ]; then
+            effective_log_level="verbose"
+          fi
+          echo "log_level=${LOG_LEVEL:-normal} effective_log_level=${effective_log_level} runner_debug=${RUNNER_DEBUG:-} package=${PKG_FILTER:-all}"
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
           for manifest in packages/*/vpkg.ts; do

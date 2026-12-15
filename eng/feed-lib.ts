@@ -1,3 +1,5 @@
+import { tmpdir as osTmpdir } from "node:os";
+
 export type Provenance =
   | "upstream-json-sha256"
   | "upstream-sha256-file"
@@ -145,6 +147,12 @@ export interface FeedSigningInput {
   readonly hasSigningKey: boolean;
   readonly hasPubkey: boolean;
   readonly hasSig: boolean;
+  /**
+   * Explicit unsigned-bootstrap opt-in (ALLOW_UNSIGNED_FEED=1). Without it,
+   * needing a signature with no signing key fails closed even when no
+   * pubkey exists yet.
+   */
+  readonly allowUnsigned?: boolean;
 }
 
 export interface FeedSigningDecision {
@@ -156,8 +164,9 @@ export interface FeedSigningDecision {
 /**
  * Pure fail-closed signing/verification policy.
  * Throws when FORCE_RESIGN or REQUIRE_FEED_SIG is set without a signing key,
- * when REQUIRE_FEED_SIG is set without a pubkey, and when a pubkey exists,
- * signing is needed, but no signing key is available.
+ * when REQUIRE_FEED_SIG is set without a pubkey, and whenever signing is
+ * needed but no signing key is available (even when no pubkey exists yet),
+ * unless allowUnsigned is explicitly true (ALLOW_UNSIGNED_FEED=1 bootstrap).
  * Whenever a pubkey exists on disk, verification requires a signature.
  */
 export function decideFeedSigning(input: FeedSigningInput): FeedSigningDecision {
@@ -169,9 +178,9 @@ export function decideFeedSigning(input: FeedSigningInput): FeedSigningDecision 
   if (input.requireFeedSig && !input.hasPubkey) {
     throw new Error("fail-closed signing: REQUIRE_FEED_SIG is true but ./vaelget-feed.pub is missing");
   }
-  if (input.needsSign && input.hasPubkey && !input.hasSigningKey) {
+  if (input.needsSign && !input.hasSigningKey && input.allowUnsigned !== true) {
     throw new Error(
-      "fail-closed signing: feed needs signing and ./vaelget-feed.pub exists, but VAELGET_FEED_SIGNING_KEY is missing",
+      "fail-closed signing: feed needs signing but VAELGET_FEED_SIGNING_KEY is missing (set ALLOW_UNSIGNED_FEED=1 only for an explicit unsigned bootstrap)",
     );
   }
   const shouldRequireSig = input.requireFeedSig || input.hasPubkey;
@@ -184,17 +193,30 @@ export function decideFeedSigning(input: FeedSigningInput): FeedSigningDecision 
 
 export type LogLevel = "normal" | "verbose" | "trace";
 
-/** Normalize LOG_LEVEL env / workflow input; empty means normal. */
-export function normalizeLogLevel(value: string | null | undefined): LogLevel {
-  if (value === null || value === undefined || value.trim() === "") return "normal";
-  const v = value.trim().toLowerCase();
-  if (v === "normal" || v === "verbose" || v === "trace") return v;
-  throw new Error(`invalid LOG_LEVEL ${JSON.stringify(value)}: expected normal|verbose|trace`);
+/**
+ * Normalize LOG_LEVEL env / workflow input; empty means normal.
+ * RUNNER_DEBUG="1" (GitHub Actions step-debug) upgrades normal to verbose;
+ * an explicit verbose/trace level is never downgraded.
+ */
+export function normalizeLogLevel(
+  value: string | null | undefined,
+  runnerDebug?: string | boolean | null,
+): LogLevel {
+  let level: LogLevel = "normal";
+  if (value !== null && value !== undefined && value.trim() !== "") {
+    const v = value.trim().toLowerCase();
+    if (v !== "normal" && v !== "verbose" && v !== "trace") {
+      throw new Error(`invalid LOG_LEVEL ${JSON.stringify(value)}: expected normal|verbose|trace`);
+    }
+    level = v;
+  }
+  if ((runnerDebug === "1" || runnerDebug === true) && level === "normal") return "verbose";
+  return level;
 }
 
-/** Resolve temp root honoring TMPDIR, falling back to /tmp. */
-export function resolveTmpRoot(tmpdir: string | null | undefined): string {
-  return tmpdir && tmpdir.trim() !== "" ? tmpdir : "/tmp";
+/** Resolve temp root honoring TMPDIR, falling back to the OS temp directory. */
+export function resolveTmpRoot(explicit: string | null | undefined): string {
+  return explicit && explicit.trim() !== "" ? explicit : osTmpdir();
 }
 
 export function normalizeSemver(

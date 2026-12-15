@@ -92,6 +92,7 @@ jobs:
           PKG_FILTER: ${{ inputs.package }}
           FORCE_RESIGN: ${{ inputs.force_resign }}
           LOG_LEVEL: ${{ inputs.log_level }}
+          RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VAELGET_FEED_SIGNING_KEY: ${{ secrets.VAELGET_FEED_SIGNING_KEY }}
           VGET_BIN: ${{ github.workspace }}/.tmp/vget-target/debug/vget
