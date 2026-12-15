@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: 025133dc2e137d3fd013d12185be9fb6c681ce76
+          ref: 51c7b725d0be019be66b6ec709fb64202dc17f0f
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
