@@ -7,7 +7,7 @@ Official curated package feed for [Vaelget](https://github.com/neotales/vaelget)
 
 ## Trust Configuration
 
-Configure Vaelget (`config.toml`) to require signed feed snapshots using the repository Ed25519 public key (`vaelget-feed.pub`, added when signing is enabled):
+Configure Vaelget (`config.toml`) to require signed feed snapshots using the repository Ed25519 public key (`vaelget-feed.pub`):
 
 ```toml
 [[registries]]
@@ -17,7 +17,7 @@ location = "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed"
 [trust]
 require_signed_feeds = true
 trusted_feed_keys = [
-  "vaelget-ed25519:<public-key-from-vaelget-feed.pub>",
+  "vaelget-ed25519:82W3q2unD2L8tZpy7PZJRL5zIb3GyCMfxifLOqQnlxo=",
 ]
 # External upstream packages authenticate every [[sources]].sha256 through
 # the signed feed itself; leave require_signatures = false unless requiring

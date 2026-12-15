@@ -95,6 +95,7 @@ jobs:
           RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VAELGET_FEED_SIGNING_KEY: ${{ secrets.VAELGET_FEED_SIGNING_KEY }}
+          REQUIRE_FEED_SIG: "true"
           VGET_BIN: ${{ github.workspace }}/.tmp/vget-target/debug/vget
           TMPDIR: ${{ runner.temp }}
         run: |

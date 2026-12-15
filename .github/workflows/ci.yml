@@ -123,7 +123,7 @@ jobs:
             fi
             "$vget_bin" validate "$manifest"
           done
-          if [ -f vaelget-feed.pub ] && [ -f feed/feed.json.sig ]; then
+          if [ -f vaelget-feed.pub ]; then
             "$vget_bin" registry verify ./feed --pubkey ./vaelget-feed.pub --require-sig
           else
             "$vget_bin" registry verify ./feed
