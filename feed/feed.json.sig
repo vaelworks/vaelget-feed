@@ -5,8 +5,8 @@
       "schema_version": 1,
       "algorithm": "ed25519",
       "key_id": "bd55ac338809b28a",
-      "sha256": "591dc04aea7b387dd79e9da05e0c2b9cdf5fff0e87f8694814e72a17e32f8b75",
-      "signature": "TC0DVDa9Rr8hRTdmwAcYX40aDxDOKFcmKCaQ+pYwVPfHy4uncJrrH0J9fYy86yqAl4zAJRk6biyuj2aXl6LKDQ=="
+      "sha256": "4e96e41155d836e7a9a472519f2818a771b19aea0436b57b9b36a8c53b01c994",
+      "signature": "Yn4nuIOgU+Xj+gl1305ahQOXsekBVrAWQzEoCZ/AnYXA6r0EezY3JT51yey0Gm57G0gWTdz0egjuyg6I2v/CBA=="
     }
   ]
 }
