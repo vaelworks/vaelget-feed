@@ -1,7 +1,7 @@
 # Repository Guide
 
 - **Default branch:** `dev` (`main` and `master` do not exist).
-- **Layout:** Package recipes live under `packages/<shard>/<id>/{vpkg.vts,versions.ts}`, where `<shard>` is the package id's first character (`a`, `b`, `c`, ...; shard folders are created on demand). Engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
+- **Layout:** Package recipes live under `packages/<shard>/<id>/{vpkg.vts,versions.ts}` and indexed Tier-3 payloads under `feed/packages/<shard>/<id>/vpkg.<version>.json`. Shards use the 27-bucket rule: leading `a`-`z` letters map to themselves, while leading digits `0`-`9` and non-letters map to `0` (e.g. `jq` -> `j`, `7zip`/`0x`/`1password` -> `0`; shard folders are created on demand). Engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
 
 ## Verification Commands
 
@@ -21,6 +21,8 @@ When `vaelget-feed.pub` and `feed/feed.json.sig` are present, verify with:
 ```bash
 vget registry verify ./feed --pubkey ./vaelget-feed.pub --require-sig
 ```
+
+To rebuild derived feed payloads/index cleanly (e.g. after a sharding layout change), use `--rebuild-feed` (CLI) or `REBUILD_FEED=true` (env / `update-feed` workflow `rebuild_feed` input). It removes `feed/packages`, `feed/index`, `feed/catalog.ndjson.zst`, and `feed/feed.json.sig` while preserving `feed/feed.json`, then re-indexes and re-signs with a strictly increasing `snapshot_version`.
 
 ## Security and Checksum Provenance Rules
 

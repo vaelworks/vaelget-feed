@@ -40,13 +40,17 @@ import {
 // pure parsers and pure fail-closed policy decisions in feed-lib.ts that an
 // integration run (network plus vget) cannot assert exactly or cheaply.
 
-test("packageShard and packageDirRel: shard by first character and fail closed on invalid ids", () => {
+test("packageShard and packageDirRel: 27-bucket shard (a-z letters, 0 for digits/non-letters) and fail closed on invalid ids", () => {
   assert.equal(packageShard("jq"), "j");
   assert.equal(packageShard("git-cliff"), "g");
-  assert.equal(packageShard("7zip"), "7");
+  assert.equal(packageShard("7zip"), "0");
+  assert.equal(packageShard("0x"), "0");
+  assert.equal(packageShard("1password"), "0");
   assert.equal(packageDirRel("jq"), "packages/j/jq");
   assert.equal(packageDirRel("git-cliff"), "packages/g/git-cliff");
-  assert.equal(packageDirRel("7zip"), "packages/7/7zip");
+  assert.equal(packageDirRel("7zip"), "packages/0/7zip");
+  assert.equal(packageDirRel("0x"), "packages/0/0x");
+  assert.equal(packageDirRel("1password"), "packages/0/1password");
 
   for (const bad of ["", "JQ", "Bad", "-jq", "a/b", "../etc", "..", "a b", "a_b", "a.b"]) {
     assert.throws(() => packageShard(bad), undefined, `expected packageShard(${JSON.stringify(bad)}) to throw`);

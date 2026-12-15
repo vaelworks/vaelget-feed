@@ -1,6 +1,6 @@
 # vaelget-feed
 
-Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Package configs (`packages/<shard>/<id>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<shard>/<id>/versions.ts`), where `<shard>` is the package id's first character (`a`, `b`, `c`, ...) and shard folders are created on demand.
+Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Package configs (`packages/<shard>/<id>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<shard>/<id>/versions.ts`). The flat feed stores indexed Tier-3 payloads at `feed/packages/<shard>/<id>/vpkg.<version>.json`. Shards use a 27-bucket rule: leading letters `a`-`z` map to the same letter, while leading digits `0`-`9` and any non-letter map to `0` (for example `jq` -> `j`, `7zip` -> `0`, `0x` -> `0`, `1password` -> `0`); shard folders are created on demand.
 
 - **Feed URL:** `https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed`
 - **macOS zero-Xcode-CLT guarantee:** Every package uses official prebuilt upstream binaries or archives (`kind = "external"`), with verified SHA-256 checksums before extraction. Zero source builds, zero Homebrew, and zero Xcode Command Line Tools are required on macOS.
@@ -89,7 +89,7 @@ vget --root /tmp/vaelget-smoke --registry ./feed install ripgrep
 
 ## Release History, Latest Pinning, and Per-Tool Updates
 
-Each package stores its full append-only version history in `packages/<shard>/<id>/versions.ts` (`latest`, optional explicit `latestPin`, and per-version `tag`, `releasedAt`, and canonical ordered `sources`). `packages/<shard>/<id>/vpkg.vts` imports that history and expands every release through `defineExternalReleases` + `sourceMatrix`, so adding a version never rewrites older entries. Shard folders are named for the package id's first character (`a`, `b`, `c`, ...) and created on demand.
+Each package stores its full append-only version history in `packages/<shard>/<id>/versions.ts` (`latest`, optional explicit `latestPin`, and per-version `tag`, `releasedAt`, and canonical ordered `sources`). `packages/<shard>/<id>/vpkg.vts` imports that history and expands every release through `defineExternalReleases` + `sourceMatrix`, so adding a version never rewrites older entries. Shard folders follow the 27-bucket rule: leading `a`-`z` letters map to themselves, while leading digits `0`-`9` and any non-letter map to `0`; folders are created on demand.
 
 `eng/update-feed.vts` supports targeted maintenance via CLI flags (which override the matching environment variables) or environment variables:
 
@@ -97,5 +97,6 @@ Each package stores its full append-only version history in `packages/<shard>/<i
 - `--set-latest <id>=<ver>` / `SET_LATEST` — pin catalog `latest` for one or more packages to an already-tracked version (emits `latestPin` in `versions.ts`).
 - `--clear-latest-pin <id>[,<id>...]` / `CLEAR_LATEST_PIN` — unpin `latest` so it returns to the highest tracked SemVer.
 - `--no-pull` / `NO_PULL=true` — skip upstream network fetches (useful with pin changes or a local re-index).
+- `--rebuild-feed` / `REBUILD_FEED=true` — before indexing, remove `feed/packages`, `feed/index`, `feed/catalog.ndjson.zst`, and `feed/feed.json.sig` while preserving `feed/feed.json`, so the 27-bucket `feed/packages/<shard>/<id>/vpkg.<version>.json` layout is rebuilt cleanly and re-signed with a strictly increasing `snapshot_version`.
 
-The `update-feed` workflow forwards `package`, `set_latest`, `clear_latest_pin`, `no_pull`, `dry_run`, `force_resign`, and `log_level` dispatch inputs. When `open_pr=true` (and `dry_run` is false) it pushes a `feed/update-<run-id>[-<package>]` branch and opens a pull request with `gh`; otherwise it pushes directly to the branch as before.
+The `update-feed` workflow forwards `package`, `set_latest`, `clear_latest_pin`, `no_pull`, `rebuild_feed` (`REBUILD_FEED`), `dry_run`, `force_resign`, and `log_level` dispatch inputs. When `open_pr=true` (and `dry_run` is false) it pushes a `feed/update-<run-id>[-<package>]` branch and opens a pull request with `gh`; otherwise it pushes directly to the branch as before.

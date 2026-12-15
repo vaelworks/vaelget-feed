@@ -889,7 +889,22 @@ async function validateAllPackages(vgetBin: string): Promise<string[]> {
   return ids;
 }
 
-async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<void> {
+async function indexAndSignFeed(
+  vgetBin: string,
+  feedBaseUrl: string,
+  feedDir: string,
+  rebuildFeed: boolean,
+): Promise<void> {
+  if (rebuildFeed) {
+    // Preserve feed.json so snapshot_version keeps increasing monotonically,
+    // while clearing the derived Tier-3 payloads/index for a clean rebuild.
+    for (const rel of ["packages", "index", "catalog.ndjson.zst", "feed.json.sig"]) {
+      const target = join(feedDir, rel);
+      if (existsSync(target)) await rm(target, { recursive: true });
+    }
+    logVerbose(`rebuild-feed enabled: removed derived entries under ${feedDir}, preserved feed.json`);
+  }
+
   const report = (
     await exec([
       vgetBin,
@@ -897,7 +912,7 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
       "index",
       "./packages",
       "--out",
-      "./feed",
+      feedDir,
       "--name",
       "vaelget-feed",
       "--base-url",
@@ -908,9 +923,11 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
     .validate()
     .json<{ indexed: unknown[]; latest_updated?: Array<{ id: string; latest: string }> }>();
 
-  const feedJson = JSON.parse(await readTextFile("./feed/feed.json")) as { expires_at?: string };
+  const feedJsonPath = join(feedDir, "feed.json");
+  const sigPath = join(feedDir, "feed.json.sig");
+  const feedJson = JSON.parse(await readTextFile(feedJsonPath)) as { expires_at?: string };
   const msLeft = feedJson.expires_at ? Date.parse(feedJson.expires_at) - Date.now() : 0;
-  const sigExists = existsSync("./feed/feed.json.sig");
+  const sigExists = existsSync(sigPath);
   const latestUpdated = report.latest_updated ?? [];
   const needsSign =
     report.indexed.length > 0 ||
@@ -924,7 +941,7 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
 
   const pem = envGet("VAELGET_FEED_SIGNING_KEY");
   const hasPub = existsSync("./vaelget-feed.pub");
-  const hasSig = existsSync("./feed/feed.json.sig");
+  const hasSig = existsSync(sigPath);
   const decision = decideFeedSigning({
     needsSign,
     forceResign: envGet("FORCE_RESIGN") === "true",
@@ -945,13 +962,13 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
     try {
       await writeFileAtomic(keyPath, pem, { mode: 0o600 });
       await chmod(keyPath, 0o600);
-      (await exec([vgetBin, "registry", "sign", "./feed", "--key", keyPath, "--expires-in", "14d"])).validate();
+      (await exec([vgetBin, "registry", "sign", feedDir, "--key", keyPath, "--expires-in", "14d"])).validate();
     } finally {
       await removePrivateTmpDir(privateDir);
     }
   }
 
-  const verifyArgs = [vgetBin, "registry", "verify", "./feed"];
+  const verifyArgs = [vgetBin, "registry", "verify", feedDir];
   if (decision.verifyWithPubkey) {
     verifyArgs.push("--pubkey", "./vaelget-feed.pub", "--require-sig");
   }
@@ -963,6 +980,7 @@ interface CliOptions {
   readonly setLatest: string[];
   readonly clearLatestPin: string[];
   readonly noPull: boolean;
+  readonly rebuildFeed: boolean;
 }
 
 function takeCliValue(argv: readonly string[], index: number, arg: string, flag: string): { value: string; nextIndex: number } {
@@ -982,10 +1000,15 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
   const setLatest: string[] = [];
   const clearLatestPin: string[] = [];
   let noPull = false;
+  let rebuildFeed = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--no-pull") {
       noPull = true;
+      continue;
+    }
+    if (arg === "--rebuild-feed") {
+      rebuildFeed = true;
       continue;
     }
     if (arg === "--pkg" || arg.startsWith("--pkg=")) {
@@ -1008,7 +1031,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     }
     throw new Error(`unknown CLI argument: ${JSON.stringify(arg)}`);
   }
-  return { pkg, setLatest, clearLatestPin, noPull };
+  return { pkg, setLatest, clearLatestPin, noPull, rebuildFeed };
 }
 
 async function main(): Promise<void> {
@@ -1017,6 +1040,7 @@ async function main(): Promise<void> {
   logTrace(`FORCE_REFRESH=${envGet("FORCE_REFRESH") ?? ""} FORCE_RESIGN=${envGet("FORCE_RESIGN") ?? ""} REQUIRE_FEED_SIG=${envGet("REQUIRE_FEED_SIG") ?? ""} ALLOW_UNSIGNED_FEED=${envGet("ALLOW_UNSIGNED_FEED") ?? ""} ALLOW_UNVERIFIED_HTTPS_FALLBACK=${envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") ?? ""}`);
   const vgetBin = envGet("VGET_BIN") || "vget";
   const feedBaseUrl = envGet("FEED_BASE_URL") || DEFAULT_FEED_BASE_URL;
+  const feedDir = envGet("FEED_DIR")?.trim() || "./feed";
   const token = envGet("GITHUB_TOKEN") || undefined;
   const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const cli = parseCliArgs(process.argv.slice(2));
@@ -1044,6 +1068,10 @@ async function main(): Promise<void> {
     cli.noPull ||
     envGet("NO_PULL") === "true" ||
     envGet("NO_PULL") === "1";
+  const rebuildFeed =
+    cli.rebuildFeed ||
+    envGet("REBUILD_FEED") === "true" ||
+    envGet("REBUILD_FEED") === "1";
 
   const pinByPackage = new Map<string, string>();
   for (const spec of setLatestSpecs) {
@@ -1054,7 +1082,7 @@ async function main(): Promise<void> {
   }
 
   logVerbose(
-    `pkg_filter=${Array.from(filterIds).join(",") || "(all)"} set_latest=${setLatestSpecs.map((s) => `${s.id}=${s.version}`).join(",") || "(none)"} clear_latest_pin=${clearLatestIds.join(",") || "(none)"} no_pull=${noPull}`,
+    `pkg_filter=${Array.from(filterIds).join(",") || "(all)"} set_latest=${setLatestSpecs.map((s) => `${s.id}=${s.version}`).join(",") || "(none)"} clear_latest_pin=${clearLatestIds.join(",") || "(none)"} no_pull=${noPull} rebuild_feed=${rebuildFeed} feed_dir=${feedDir}`,
   );
 
   const working = new Map<string, PackageReleasesData>();
@@ -1134,7 +1162,7 @@ async function main(): Promise<void> {
   const validated = await validateAllPackages(vgetBin);
   console.log(`validated ${validated.length} packages`);
 
-  await indexAndSignFeed(vgetBin, feedBaseUrl);
+  await indexAndSignFeed(vgetBin, feedBaseUrl, feedDir, rebuildFeed);
   console.log(`feed indexed and verified (${changedIds.size} version files changed)`);
 }
 

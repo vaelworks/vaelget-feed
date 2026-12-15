@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: bbb438cdd420ed85f214de863ff2684771044c90
+          ref: fe29c137d7ae045da2e1028969216f3551c386cc
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
@@ -110,6 +110,7 @@ jobs:
           RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
         run: |
           set -euo pipefail
+          pkg_shard() { local c="${1:0:1}"; if [[ "$c" =~ ^[a-z]$ ]]; then printf '%s' "$c"; else printf '0'; fi; }
           effective_log_level="${LOG_LEVEL:-normal}"
           if [ "${RUNNER_DEBUG:-}" = "1" ] && [ "$effective_log_level" = "normal" ]; then
             effective_log_level="verbose"
@@ -130,8 +131,9 @@ jobs:
               shard="${rest%%/*}"
               rest="${rest#*/}"
               pkg_id="${rest%%/*}"
-              if [ "${pkg_id:0:1}" != "$shard" ]; then
-                echo "::error::manifest sits in wrong shard folder: ${manifest} (expected packages/${pkg_id:0:1}/${pkg_id}/vpkg.vts)" >&2
+              expected_shard="$(pkg_shard "$pkg_id")"
+              if [ "$shard" != "$expected_shard" ]; then
+                echo "::error::manifest sits in wrong shard folder: ${manifest} (expected packages/${expected_shard}/${pkg_id}/vpkg.vts)" >&2
                 exit 1
               fi
             fi
@@ -151,7 +153,7 @@ jobs:
                 echo "::error::invalid package id in PKG_FILTER: ${pkg_id}" >&2
                 exit 1
               fi
-              shard="${pkg_id:0:1}"
+              shard="$(pkg_shard "$pkg_id")"
               manifest="packages/${shard}/${pkg_id}/vpkg.vts"
               if [ ! -f "$manifest" ]; then
                 echo "::error::unknown package id in PKG_FILTER: ${pkg_id}" >&2

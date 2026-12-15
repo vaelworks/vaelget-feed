@@ -34,17 +34,19 @@ const HEX_128_RE = /^[0-9a-f]{128}$/;
 const PACKAGE_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
- * Validate a package id and return its first-character shard directory name.
+ * Validate a package id and return its 27-bucket shard directory name:
+ * leading `a`-`z` letters map to themselves, while digits (`0`-`9`) and any
+ * other leading non-letter collapse to the `"0"` bucket.
  * Throws on empty, uppercase, path-traversal, or otherwise invalid ids.
  */
 export function packageShard(id: string): string {
   if (typeof id !== "string" || !PACKAGE_ID_RE.test(id)) {
     throw new Error(`invalid package id: ${JSON.stringify(id)}`);
   }
-  return id[0]!;
+  return /^[a-z]$/.test(id[0]!) ? id[0]! : "0";
 }
 
-/** Return the repo-relative sharded package directory `packages/<shard>/<id>`. */
+/** Return the repo-relative 27-bucket sharded package directory `packages/<shard>/<id>`. */
 export function packageDirRel(id: string): string {
   return `packages/${packageShard(id)}/${id}`;
 }

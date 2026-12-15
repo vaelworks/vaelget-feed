@@ -33,6 +33,10 @@ on:
         type: boolean
         default: false
         description: "Force re-signing feed.json even when unchanged"
+      rebuild_feed:
+        type: boolean
+        default: false
+        description: "Rebuild feed/packages and feed/index cleanly while preserving monotonic snapshot_version"
       log_level:
         type: choice
         default: normal
@@ -87,7 +91,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: bbb438cdd420ed85f214de863ff2684771044c90
+          ref: fe29c137d7ae045da2e1028969216f3551c386cc
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
@@ -114,6 +118,7 @@ jobs:
           CLEAR_LATEST_PIN: ${{ inputs.clear_latest_pin }}
           NO_PULL: ${{ inputs.no_pull }}
           FORCE_RESIGN: ${{ inputs.force_resign }}
+          REBUILD_FEED: ${{ inputs.rebuild_feed }}
           LOG_LEVEL: ${{ inputs.log_level }}
           RUNNER_DEBUG: ${{ runner.debug && '1' || '' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -146,7 +151,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- packages/*/*/versions.ts feed/
+          git add -A -- packages/*/*/versions.ts feed/
           if [ -z "$(git diff --cached --name-only)" ]; then
             echo "No feed or release history changes staged"
             exit 0
