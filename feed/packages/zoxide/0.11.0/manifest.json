@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "zoxide",
+    "name": "zoxide",
+    "version": "0.11.0",
+    "kind": "external",
+    "description": "Smarter cd command for your terminal",
+    "homepage": "https://github.com/ajeetdsouza/zoxide",
+    "license": "MIT",
+    "tags": [
+      "shell",
+      "navigation",
+      "cd",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "566b8401ac2bf1bb8e3c7f823fc7061624b86ad330862ba99bcebd478dce19b0",
+      "format": "tar.gz",
+      "verify_bin": "zoxide",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "e45793bd38b9ef8aedfda080180a8e34a34ff09a66b0c01f4c610d7ef0ee1bf5",
+      "format": "tar.gz",
+      "verify_bin": "zoxide",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-aarch64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "e14c3f17aa93ff5b4478c96ed46fe364b3723a342c8cb2d9255c94b02f75ed76",
+      "format": "tar.gz",
+      "verify_bin": "zoxide",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-x86_64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "9839424d03dd917b1042f5a2382d23f8681d190542a3983c81a653265db3b1a8",
+      "format": "tar.gz",
+      "verify_bin": "zoxide",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "cfc6e70f4daa794502023f90eb810756e678e90c7c98d8b95e55c26daa25c6e8",
+      "format": "zip",
+      "verify_bin": "zoxide.exe",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "210038c6290280dacb5c7bc2d35a1da2dc22a2fc3d315b9f61e3cb2331fafd37",
+      "format": "zip",
+      "verify_bin": "zoxide.exe",
+      "github": {
+        "repo": "ajeetdsouza/zoxide",
+        "tag": "v0.11.0",
+        "asset": "zoxide-0.11.0-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "zoxide",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "zoxide.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

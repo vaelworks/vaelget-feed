@@ -1,0 +1,87 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Validate manifests, tests, and feed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned VaelJS
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="v0.0.0-alpha.18"
+          asset="vjs-${version}-linux-amd64.tar.gz"
+          expected_sha256="1a6c0479d94d725e0ae0121340fef9ecd63004950396664b1073a41d149f8ca7"
+          tmp_dir="${RUNNER_TEMP}/vjs-download"
+          bin_dir="${RUNNER_TEMP}/vjs/bin"
+          mkdir -p "$tmp_dir" "$bin_dir"
+          archive="${tmp_dir}/${asset}"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$archive" \
+            "https://github.com/neotales/vaeljs/releases/download/${version}/${asset}"
+          printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$bin_dir" vjs
+          chmod +x "${bin_dir}/vjs"
+          rm -rf "$tmp_dir"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+
+      - name: Check action pins and unit tests
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          vjs eng/check-action-pins.vts
+          vjs test eng/feed-lib.test.ts
+
+      - name: Check out pinned vaelget
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: neotales/vaelget
+          ref: 025133dc2e137d3fd013d12185be9fb6c681ce76
+          submodules: recursive
+          persist-credentials: false
+          path: .tmp/vaelget
+
+      - name: Set up Rust 1.100.0
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: "1.100.0"
+
+      - name: Build vget and validate all packages and feed
+        shell: bash
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
+          vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
+          for manifest in packages/*/vpkg.ts; do
+            "$vget_bin" validate "$manifest"
+          done
+          if [ -f vaelget-feed.pub ] && [ -f feed/feed.json.sig ]; then
+            "$vget_bin" registry verify ./feed --pubkey ./vaelget-feed.pub --require-sig
+          else
+            "$vget_bin" registry verify ./feed
+          fi

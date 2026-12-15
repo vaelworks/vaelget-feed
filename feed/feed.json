@@ -1,0 +1,14 @@
+{
+  "schema_version": 2,
+  "name": "vaelget-feed",
+  "base_url": "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed",
+  "snapshot_version": 32,
+  "generated_at": "2026-12-15T17:45:19Z",
+  "flat": {
+    "catalog": "catalog.ndjson.zst",
+    "catalog_sha256": "dbdb36dfacb345192805be3fc4aff4629fa5cf34c8c722782bbebe629bdca58e",
+    "index_template": "index/{shard}/{id}.ndjson",
+    "shard_scheme": "cargo-2level",
+    "manifest_format": "json"
+  }
+}

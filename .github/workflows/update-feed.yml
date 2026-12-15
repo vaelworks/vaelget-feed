@@ -1,0 +1,123 @@
+name: update-feed
+
+on:
+  schedule:
+    - cron: "17 4,16 * * *"
+  workflow_dispatch:
+    inputs:
+      package:
+        type: string
+        default: ""
+      dry_run:
+        type: boolean
+        default: true
+      force_resign:
+        type: boolean
+        default: false
+      log_level:
+        type: choice
+        default: normal
+        options:
+          - normal
+          - verbose
+          - trace
+
+permissions: {}
+
+concurrency:
+  group: update-feed-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update upstream packages and index feed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pinned VaelJS
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="v0.0.0-alpha.18"
+          asset="vjs-${version}-linux-amd64.tar.gz"
+          expected_sha256="1a6c0479d94d725e0ae0121340fef9ecd63004950396664b1073a41d149f8ca7"
+          tmp_dir="${RUNNER_TEMP}/vjs-download"
+          bin_dir="${RUNNER_TEMP}/vjs/bin"
+          mkdir -p "$tmp_dir" "$bin_dir"
+          archive="${tmp_dir}/${asset}"
+          curl --proto '=https' --tlsv1.2 -fsSL -o "$archive" \
+            "https://github.com/neotales/vaeljs/releases/download/${version}/${asset}"
+          printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$bin_dir" vjs
+          chmod +x "${bin_dir}/vjs"
+          rm -rf "$tmp_dir"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+
+      - name: Check out pinned vaelget
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: neotales/vaelget
+          ref: 025133dc2e137d3fd013d12185be9fb6c681ce76
+          submodules: recursive
+          persist-credentials: false
+          path: .tmp/vaelget
+
+      - name: Set up Rust 1.100.0
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: "1.100.0"
+
+      - name: Build vget
+        shell: bash
+        env:
+          CARGO_INCREMENTAL: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          set -euo pipefail
+          cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
+
+      - name: Update upstream checksums, index, sign, and verify feed
+        shell: bash
+        env:
+          PKG_FILTER: ${{ inputs.package }}
+          FORCE_RESIGN: ${{ inputs.force_resign }}
+          LOG_LEVEL: ${{ inputs.log_level }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VAELGET_FEED_SIGNING_KEY: ${{ secrets.VAELGET_FEED_SIGNING_KEY }}
+          VGET_BIN: ${{ github.workspace }}/.tmp/vget-target/debug/vget
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          vjs eng/update-feed.vts
+
+      - name: Commit and push updated feed
+        shell: bash
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          rm -rf .tmp
+          if [ "${DRY_RUN:-false}" = "true" ]; then
+            echo "dry_run=true: skipping commit and push"
+            git status --short
+            exit 0
+          fi
+          if [ -z "$(git status --porcelain -- packages feed)" ]; then
+            echo "No feed or upstream changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- packages/*/upstream.ts feed/
+          git commit -m "chore(feed): update upstream releases and feed index"
+          git push

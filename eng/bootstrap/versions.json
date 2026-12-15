@@ -1,0 +1,16 @@
+{
+  "vaeljs": {
+    "repo": "neotales/vaeljs",
+    "tag": "v0.0.0-alpha.18",
+    "version": "0.0.0-alpha.18",
+    "assets": {
+      "vjs-v0.0.0-alpha.18-linux-amd64.tar.gz": "1a6c0479d94d725e0ae0121340fef9ecd63004950396664b1073a41d149f8ca7",
+      "vjs-v0.0.0-alpha.18-linux-arm64.tar.gz": "98fb4259a3fc34a178fe0488be25fe2621afac5097ce1ee3ed6a1da31e00973d"
+    }
+  },
+  "vaelget": {
+    "repo": "neotales/vaelget",
+    "commit": "025133dc2e137d3fd013d12185be9fb6c681ce76",
+    "rustToolchain": "1.100.0"
+  }
+}

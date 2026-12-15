@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "eza",
+    "name": "eza",
+    "version": "0.23.5",
+    "kind": "external",
+    "description": "Modern replacement for ls",
+    "homepage": "https://eza.rocks/",
+    "license": "MIT",
+    "tags": [
+      "ls",
+      "filesystem",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "abi": "gnu",
+      "sha256": "35c70c5c43c29108075e58b893234c67ef585f0b53a7eaf8e9e7d4eec9f339b4",
+      "format": "tar.gz",
+      "verify_bin": "eza",
+      "github": {
+        "repo": "eza-community/eza",
+        "tag": "v0.23.5",
+        "asset": "eza_x86_64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "e06eebab74b73d6b7d51a796a353824b001bea82df077706382e100815d28904",
+      "format": "tar.gz",
+      "verify_bin": "eza",
+      "github": {
+        "repo": "eza-community/eza",
+        "tag": "v0.23.5",
+        "asset": "eza_x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "40b87ae8628aa2ff0f0d2dc24ab52f689631366385c3da630bae745671fd71ec",
+      "format": "tar.gz",
+      "verify_bin": "eza",
+      "github": {
+        "repo": "eza-community/eza",
+        "tag": "v0.23.5",
+        "asset": "eza_aarch64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "c830638c844a5b89d39ba662b5549903a71fa539018e813880f5b8afa77bac2e",
+      "format": "zip",
+      "verify_bin": "eza.exe",
+      "github": {
+        "repo": "eza-community/eza",
+        "tag": "v0.23.5",
+        "asset": "eza.exe_x86_64-pc-windows-gnu.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "eza",
+        "os": [
+          "linux"
+        ]
+      },
+      {
+        "src": "eza.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "hyperfine",
+    "name": "hyperfine",
+    "version": "2.0.0",
+    "kind": "external",
+    "description": "Command-line benchmarking tool",
+    "homepage": "https://github.com/sharkdp/hyperfine",
+    "license": "MIT OR Apache-2.0",
+    "tags": [
+      "benchmark",
+      "performance",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "38e59087bd65520930a13cf513d8a493b7043741e8ad62349a8a9929eb61bc5c",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "hyperfine",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "f0591c2cb8f66f2d2624d23979cf96dc99a67cb935f9925c82b9a4e3ffe5b2e1",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "hyperfine",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-aarch64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "8afe204926afefa406ad320cef0672b739e5f676c623fbd6d43d779bacd684e3",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "hyperfine",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-x86_64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "590b839cfea386b384ce0b42d16daf2910277cf30950656194bb3a5f20dea81e",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "hyperfine",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "3dec51acee1060908e67948838d6bc0a7aacde0774acebfa4afb220dcf0bc078",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "hyperfine.exe",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "c2d2568368d32d0f2a000e604e10cd9fa8d98e2d04cb78f2aa7ab1a8c11b8118",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "hyperfine.exe",
+      "github": {
+        "repo": "sharkdp/hyperfine",
+        "tag": "v2.0.0",
+        "asset": "hyperfine-v2.0.0-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "hyperfine",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "hyperfine.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

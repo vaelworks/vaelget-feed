@@ -1,0 +1,940 @@
+import { createHash } from "vael:crypto";
+import { get as envGet } from "vael:env";
+import { exec, whichSync } from "vael:exec";
+import { download, fetch } from "vael:fetch";
+import { chmod, open, readTextFile, rm, stat, writeFileAtomic } from "vael:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { resolve } from "node:path";
+import process from "node:process";
+
+import {
+  normalizeSemver,
+  normalizeSha256,
+  normalizeSha512,
+  parseDotnetReleasesIndexJson,
+  parseDotnetReleasesJson,
+  parseGithubDigest,
+  parseGoReleasesJson,
+  parseNodeIndexJson,
+  parseSha512Sums,
+  parseShasums256,
+  parseSingleDigest,
+  parseTemurinAssetsJson,
+  parseYqChecksums,
+  parseZigIndexJson,
+  renderUpstreamTs,
+  type Provenance,
+  type UpstreamManifestData,
+  type UpstreamSourceEntry,
+} from "./feed-lib.ts";
+
+const DEFAULT_FEED_BASE_URL = "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed";
+const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 180_000;
+
+interface GithubReleaseAsset {
+  name: string;
+  browser_download_url: string;
+  digest?: string | null;
+}
+
+interface GithubRelease {
+  tag_name: string;
+  assets: GithubReleaseAsset[];
+}
+
+type ChecksumStrategy =
+  | { kind: "shasums256"; assetTemplate: string }
+  | { kind: "per-asset-sha256"; suffix: string }
+  | { kind: "yq-checksums" }
+  | { kind: "sha512-file"; assetTemplate: string }
+  | { kind: "per-asset-sha512-optional-win"; suffix: string }
+  | { kind: "github-digest" };
+
+interface GithubPackageSpec {
+  id: string;
+  repo: string;
+  versionPrefixes: readonly string[];
+  targets: Readonly<Record<string, string>>;
+  checksum: ChecksumStrategy;
+}
+
+const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
+  {
+    id: "bun",
+    repo: "oven-sh/bun",
+    versionPrefixes: ["bun-v"],
+    targets: {
+      "linux-x86_64-gnu": "bun-linux-x64.zip",
+      "linux-x86_64-musl": "bun-linux-x64-musl.zip",
+      "linux-aarch64-gnu": "bun-linux-aarch64.zip",
+      "linux-aarch64-musl": "bun-linux-aarch64-musl.zip",
+      "macos-x86_64": "bun-darwin-x64.zip",
+      "macos-aarch64": "bun-darwin-aarch64.zip",
+      "windows-x86_64": "bun-windows-x64.zip",
+      "windows-aarch64": "bun-windows-aarch64.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "SHASUMS256.txt" },
+  },
+  {
+    id: "deno",
+    repo: "denoland/deno",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "deno-x86_64-unknown-linux-gnu.zip",
+      "linux-aarch64": "deno-aarch64-unknown-linux-gnu.zip",
+      "macos-x86_64": "deno-x86_64-apple-darwin.zip",
+      "macos-aarch64": "deno-aarch64-apple-darwin.zip",
+      "windows-x86_64": "deno-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "deno-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "per-asset-sha256", suffix: ".sha256sum" },
+  },
+  {
+    id: "uv",
+    repo: "astral-sh/uv",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "uv-x86_64-unknown-linux-gnu.tar.gz",
+      "linux-x86_64-musl": "uv-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64-gnu": "uv-aarch64-unknown-linux-gnu.tar.gz",
+      "linux-aarch64-musl": "uv-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "uv-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "uv-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "uv-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "uv-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
+  },
+  {
+    id: "ripgrep",
+    repo: "BurntSushi/ripgrep",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "ripgrep-{ver}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "ripgrep-{ver}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "ripgrep-{ver}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "ripgrep-{ver}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "ripgrep-{ver}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "ripgrep-{ver}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
+  },
+  {
+    id: "fd",
+    repo: "sharkdp/fd",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "fd-{tag}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "fd-{tag}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "fd-{tag}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "fd-{tag}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "fd-{tag}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "fd-{tag}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "bat",
+    repo: "sharkdp/bat",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "bat-{tag}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "bat-{tag}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "bat-{tag}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "bat-{tag}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "bat-{tag}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "bat-{tag}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "jq",
+    repo: "jqlang/jq",
+    versionPrefixes: ["jq-"],
+    targets: {
+      "linux-x86_64": "jq-linux-amd64",
+      "linux-aarch64": "jq-linux-arm64",
+      "macos-x86_64": "jq-macos-amd64",
+      "macos-aarch64": "jq-macos-arm64",
+      "windows-x86_64": "jq-windows-amd64.exe",
+      "windows-aarch64": "jq-windows-arm64.exe",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "sha256sum.txt" },
+  },
+  {
+    id: "yq",
+    repo: "mikefarah/yq",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "yq_linux_amd64",
+      "linux-aarch64": "yq_linux_arm64",
+      "macos-x86_64": "yq_darwin_amd64",
+      "macos-aarch64": "yq_darwin_arm64",
+      "windows-x86_64": "yq_windows_amd64.exe",
+      "windows-aarch64": "yq_windows_arm64.exe",
+    },
+    checksum: { kind: "yq-checksums" },
+  },
+  {
+    id: "fzf",
+    repo: "junegunn/fzf",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "fzf-{ver}-linux_amd64.tar.gz",
+      "linux-aarch64": "fzf-{ver}-linux_arm64.tar.gz",
+      "macos-x86_64": "fzf-{ver}-darwin_amd64.tar.gz",
+      "macos-aarch64": "fzf-{ver}-darwin_arm64.tar.gz",
+      "windows-x86_64": "fzf-{ver}-windows_amd64.zip",
+      "windows-aarch64": "fzf-{ver}-windows_arm64.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "fzf_{ver}_checksums.txt" },
+  },
+  {
+    id: "delta",
+    repo: "dandavison/delta",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "delta-{ver}-x86_64-unknown-linux-gnu.tar.gz",
+      "linux-x86_64-musl": "delta-{ver}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "delta-{ver}-aarch64-unknown-linux-gnu.tar.gz",
+      "macos-aarch64": "delta-{ver}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "delta-{ver}-x86_64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "zoxide",
+    repo: "ajeetdsouza/zoxide",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "zoxide-{ver}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "zoxide-{ver}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "zoxide-{ver}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "zoxide-{ver}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "zoxide-{ver}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "zoxide-{ver}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "starship",
+    repo: "starship/starship",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "starship-x86_64-unknown-linux-gnu.tar.gz",
+      "linux-x86_64-musl": "starship-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "starship-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "starship-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "starship-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "starship-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "starship-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
+  },
+  {
+    id: "just",
+    repo: "casey/just",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "just-{ver}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "just-{ver}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "just-{ver}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "just-{ver}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "just-{ver}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "just-{ver}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "SHA256SUMS" },
+  },
+  {
+    id: "hyperfine",
+    repo: "sharkdp/hyperfine",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "hyperfine-{tag}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "hyperfine-{tag}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "hyperfine-{tag}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "hyperfine-{tag}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "hyperfine-{tag}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "hyperfine-{tag}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "gh",
+    repo: "cli/cli",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "gh_{ver}_linux_amd64.tar.gz",
+      "linux-aarch64": "gh_{ver}_linux_arm64.tar.gz",
+      "macos-x86_64": "gh_{ver}_macOS_amd64.zip",
+      "macos-aarch64": "gh_{ver}_macOS_arm64.zip",
+      "windows-x86_64": "gh_{ver}_windows_amd64.zip",
+      "windows-aarch64": "gh_{ver}_windows_arm64.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "gh_{ver}_checksums.txt" },
+  },
+  {
+    id: "shellcheck",
+    repo: "koalaman/shellcheck",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "shellcheck-{tag}.linux.x86_64.tar.xz",
+      "linux-aarch64": "shellcheck-{tag}.linux.aarch64.tar.xz",
+      "macos-x86_64": "shellcheck-{tag}.darwin.x86_64.tar.xz",
+      "macos-aarch64": "shellcheck-{tag}.darwin.aarch64.tar.xz",
+      "windows-x86_64": "shellcheck-{tag}.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "shfmt",
+    repo: "mvdan/sh",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "shfmt_{tag}_linux_amd64",
+      "linux-aarch64": "shfmt_{tag}_linux_arm64",
+      "macos-x86_64": "shfmt_{tag}_darwin_amd64",
+      "macos-aarch64": "shfmt_{tag}_darwin_arm64",
+      "windows-x86_64": "shfmt_{tag}_windows_amd64.exe",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "age",
+    repo: "FiloSottile/age",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "age-{tag}-linux-amd64.tar.gz",
+      "linux-aarch64": "age-{tag}-linux-arm64.tar.gz",
+      "macos-x86_64": "age-{tag}-darwin-amd64.tar.gz",
+      "macos-aarch64": "age-{tag}-darwin-arm64.tar.gz",
+      "windows-x86_64": "age-{tag}-windows-amd64.zip",
+      "windows-aarch64": "age-{tag}-windows-arm64.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "sops",
+    repo: "getsops/sops",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "sops-{tag}.linux.amd64",
+      "linux-aarch64": "sops-{tag}.linux.arm64",
+      "macos-x86_64": "sops-{tag}.darwin.amd64",
+      "macos-aarch64": "sops-{tag}.darwin.arm64",
+      "windows-x86_64": "sops-{tag}.amd64.exe",
+      "windows-aarch64": "sops-{tag}.arm64.exe",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "sops-{tag}.checksums.txt" },
+  },
+  {
+    id: "watchexec",
+    repo: "watchexec/watchexec",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "watchexec-{ver}-x86_64-unknown-linux-gnu.tar.xz",
+      "linux-x86_64-musl": "watchexec-{ver}-x86_64-unknown-linux-musl.tar.xz",
+      "linux-aarch64-gnu": "watchexec-{ver}-aarch64-unknown-linux-gnu.tar.xz",
+      "linux-aarch64-musl": "watchexec-{ver}-aarch64-unknown-linux-musl.tar.xz",
+      "macos-x86_64": "watchexec-{ver}-x86_64-apple-darwin.tar.xz",
+      "macos-aarch64": "watchexec-{ver}-aarch64-apple-darwin.tar.xz",
+      "windows-x86_64": "watchexec-{ver}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "watchexec-{ver}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "SHA256SUMS" },
+  },
+  {
+    id: "typos",
+    repo: "crate-ci/typos",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "typos-{tag}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "typos-{tag}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "typos-{tag}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "typos-{tag}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "typos-{tag}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "typos-{tag}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+  {
+    id: "scc",
+    repo: "boyter/scc",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "scc_Linux_x86_64.tar.gz",
+      "linux-aarch64": "scc_Linux_arm64.tar.gz",
+      "macos-x86_64": "scc_Darwin_x86_64.tar.gz",
+      "macos-aarch64": "scc_Darwin_arm64.tar.gz",
+      "windows-x86_64": "scc_Windows_x86_64.zip",
+      "windows-aarch64": "scc_Windows_arm64.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "checksums.txt" },
+  },
+  {
+    id: "lazygit",
+    repo: "jesseduffield/lazygit",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "lazygit_{ver}_linux_x86_64.tar.gz",
+      "linux-aarch64": "lazygit_{ver}_linux_arm64.tar.gz",
+      "macos-x86_64": "lazygit_{ver}_darwin_x86_64.tar.gz",
+      "macos-aarch64": "lazygit_{ver}_darwin_arm64.tar.gz",
+      "windows-x86_64": "lazygit_{ver}_windows_x86_64.zip",
+      "windows-aarch64": "lazygit_{ver}_windows_arm64.zip",
+    },
+    checksum: { kind: "shasums256", assetTemplate: "checksums.txt" },
+  },
+  {
+    id: "git-cliff",
+    repo: "orhun/git-cliff",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "git-cliff-{ver}-x86_64-unknown-linux-gnu.tar.gz",
+      "linux-x86_64-musl": "git-cliff-{ver}-x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64-gnu": "git-cliff-{ver}-aarch64-unknown-linux-gnu.tar.gz",
+      "linux-aarch64-musl": "git-cliff-{ver}-aarch64-unknown-linux-musl.tar.gz",
+      "macos-x86_64": "git-cliff-{ver}-x86_64-apple-darwin.tar.gz",
+      "macos-aarch64": "git-cliff-{ver}-aarch64-apple-darwin.tar.gz",
+      "windows-x86_64": "git-cliff-{ver}-x86_64-pc-windows-msvc.zip",
+      "windows-aarch64": "git-cliff-{ver}-aarch64-pc-windows-msvc.zip",
+    },
+    checksum: { kind: "per-asset-sha512-optional-win", suffix: ".sha512" },
+  },
+  {
+    id: "caddy",
+    repo: "caddyserver/caddy",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64": "caddy_{ver}_linux_amd64.tar.gz",
+      "linux-aarch64": "caddy_{ver}_linux_arm64.tar.gz",
+      "macos-x86_64": "caddy_{ver}_mac_amd64.tar.gz",
+      "macos-aarch64": "caddy_{ver}_mac_arm64.tar.gz",
+      "windows-x86_64": "caddy_{ver}_windows_amd64.zip",
+      "windows-aarch64": "caddy_{ver}_windows_arm64.zip",
+    },
+    checksum: { kind: "sha512-file", assetTemplate: "caddy_{ver}_checksums.txt" },
+  },
+  {
+    id: "eza",
+    repo: "eza-community/eza",
+    versionPrefixes: ["v"],
+    targets: {
+      "linux-x86_64-gnu": "eza_x86_64-unknown-linux-gnu.tar.gz",
+      "linux-x86_64-musl": "eza_x86_64-unknown-linux-musl.tar.gz",
+      "linux-aarch64": "eza_aarch64-unknown-linux-gnu.tar.gz",
+      "windows-x86_64": "eza.exe_x86_64-pc-windows-gnu.zip",
+    },
+    checksum: { kind: "github-digest" },
+  },
+];
+
+function assertHttpsUrl(url: string): void {
+  if (!url.startsWith("https://")) {
+    throw new Error(`refusing non-HTTPS URL: ${url}`);
+  }
+}
+
+async function fetchText(url: string, opts?: { bearerToken?: string; headers?: Record<string, string> }): Promise<string> {
+  assertHttpsUrl(url);
+  const res = await fetch(url, {
+    timeoutMs: 30_000,
+    bearerToken: opts?.bearerToken,
+    headers: opts?.headers,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} fetching ${url}`);
+  }
+  return res.text();
+}
+
+async function fetchJson<T>(url: string, opts?: { bearerToken?: string; headers?: Record<string, string> }): Promise<T> {
+  return JSON.parse(await fetchText(url, opts)) as T;
+}
+
+async function sha512File(path: string): Promise<string> {
+  const info = await stat(path);
+  if (info.size < 15 * 1024 * 1024) {
+    const hash = createHash("sha512");
+    using file = await open(path);
+    const reader = file.readable.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        hash.update(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return hash.digest("hex");
+  }
+
+  const sha512sumBin = whichSync("sha512sum");
+  if (sha512sumBin) {
+    const out = (await exec([sha512sumBin, path])).validate().text();
+    return parseSingleDigest(out, 128);
+  }
+  const shasumBin = whichSync("shasum");
+  if (shasumBin) {
+    const out = (await exec([shasumBin, "-a", "512", path])).validate().text();
+    return parseSingleDigest(out, 128);
+  }
+  throw new Error(`file ${path} (${info.size} bytes) exceeds vael:crypto 16 MiB Hash limit and neither sha512sum nor shasum is installed`);
+}
+
+async function fetchVerifiedSha256(
+  url: string,
+  opts: { expectedSha256?: string; expectedSha512?: string },
+): Promise<{ sha256: string; provenance: Provenance }> {
+  assertHttpsUrl(url);
+  const tmpBase = envGet("TMPDIR") || "/tmp";
+  const tmp = `${tmpBase}/vaelget-feed-probe-${Date.now()}-${Math.random().toString(16).slice(2)}.bin`;
+  try {
+    const dl = await download(url, tmp, {
+      expectedSha256: opts.expectedSha256,
+      overwrite: true,
+      maxBytes: MAX_DOWNLOAD_BYTES,
+      timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    });
+    if (opts.expectedSha512) {
+      const expected512 = normalizeSha512(opts.expectedSha512);
+      const got512 = await sha512File(tmp);
+      if (got512 !== expected512) {
+        throw new Error(`SHA-512 mismatch for ${url}: expected ${expected512}, got ${got512}`);
+      }
+      return { sha256: dl.sha256, provenance: "upstream-sha512-verified-https-sha256" };
+    }
+    return {
+      sha256: dl.sha256,
+      provenance: opts.expectedSha256 ? "github-asset-digest-verified" : "https-computed",
+    };
+  } finally {
+    await rm(tmp).catch(() => {});
+  }
+}
+
+async function readExistingUpstream(pkgId: string): Promise<UpstreamManifestData | null> {
+  const filePath = resolve(`packages/${pkgId}/upstream.ts`);
+  if (!existsSync(filePath)) return null;
+  try {
+    const mod = (await import(`file://${filePath}?t=${Date.now()}`)) as {
+      UPSTREAM?: UpstreamManifestData;
+    };
+    return mod.UPSTREAM ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function canReuseVerifiedEntry(
+  existing: UpstreamManifestData | null,
+  version: string,
+  tag: string,
+  targetKey: string,
+  asset: string,
+  url: string | undefined,
+  expectedSha256: string | null,
+): UpstreamSourceEntry | null {
+  if (envGet("FORCE_REFRESH") === "true" || !existing) return null;
+  if (existing.version !== version || existing.tag !== tag) return null;
+  const entry = existing.sources[targetKey];
+  if (!entry || entry.asset !== asset || entry.url !== url) return null;
+  if (expectedSha256 && entry.sha256 !== expectedSha256) return null;
+  return entry;
+}
+
+function sameSources(
+  a: Readonly<Record<string, UpstreamSourceEntry>>,
+  b: Readonly<Record<string, UpstreamSourceEntry>>,
+): boolean {
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const k = keysA[i]!;
+    if (k !== keysB[i]) return false;
+    const va = a[k]!;
+    const vb = b[k]!;
+    if (
+      va.asset !== vb.asset ||
+      va.url !== vb.url ||
+      va.sha256 !== vb.sha256 ||
+      va.provenance !== vb.provenance
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function writeUpstreamIfChanged(pkgId: string, next: UpstreamManifestData): Promise<boolean> {
+  const existing = await readExistingUpstream(pkgId);
+  if (
+    existing &&
+    existing.version === next.version &&
+    existing.tag === next.tag &&
+    sameSources(existing.sources, next.sources)
+  ) {
+    return false;
+  }
+  await writeFileAtomic(`packages/${pkgId}/upstream.ts`, renderUpstreamTs(next), { mode: 0o644 });
+  return true;
+}
+
+function fillTemplate(template: string, ver: string, tag: string): string {
+  return template.replaceAll("{ver}", ver).replaceAll("{tag}", tag);
+}
+
+async function resolveGithubPackage(
+  spec: GithubPackageSpec,
+  token: string | undefined,
+  nowIso: string,
+): Promise<UpstreamManifestData> {
+  const rel = await fetchJson<GithubRelease>(
+    `https://api.github.com/repos/${spec.repo}/releases/latest`,
+    {
+      bearerToken: token,
+      headers: { accept: "application/vnd.github+json" },
+    },
+  );
+  const tag = rel.tag_name;
+  const ver = normalizeSemver(tag, spec.versionPrefixes);
+  const byName = new Map<string, GithubReleaseAsset>();
+  for (const a of rel.assets) {
+    byName.set(a.name, a);
+  }
+
+  let sha256Map: Record<string, string> | null = null;
+  let sha512Map: Record<string, string> | null = null;
+
+  if (spec.checksum.kind === "shasums256") {
+    const sumName = fillTemplate(spec.checksum.assetTemplate, ver, tag);
+    const sumAsset = byName.get(sumName);
+    if (!sumAsset) throw new Error(`${spec.id}: missing checksum asset ${sumName}`);
+    sha256Map = parseShasums256(await fetchText(sumAsset.browser_download_url));
+  } else if (spec.checksum.kind === "yq-checksums") {
+    const sumAsset = byName.get("checksums");
+    const orderAsset = byName.get("checksums_hashes_order");
+    if (!sumAsset || !orderAsset) {
+      throw new Error(`${spec.id}: missing yq checksums or checksums_hashes_order`);
+    }
+    const [sumText, orderText] = await Promise.all([
+      fetchText(sumAsset.browser_download_url),
+      fetchText(orderAsset.browser_download_url),
+    ]);
+    sha256Map = parseYqChecksums(sumText, orderText);
+  } else if (spec.checksum.kind === "sha512-file") {
+    const sumName = fillTemplate(spec.checksum.assetTemplate, ver, tag);
+    const sumAsset = byName.get(sumName);
+    if (!sumAsset) throw new Error(`${spec.id}: missing SHA-512 checksum asset ${sumName}`);
+    sha512Map = parseSha512Sums(await fetchText(sumAsset.browser_download_url));
+  }
+
+  const existing = await readExistingUpstream(spec.id);
+  const sources: Record<string, UpstreamSourceEntry> = {};
+
+  for (const [targetKey, template] of Object.entries(spec.targets)) {
+    const assetName = fillTemplate(template, ver, tag);
+    const asset = byName.get(assetName);
+    if (!asset) {
+      throw new Error(`${spec.id}: missing release asset ${assetName} for ${targetKey}`);
+    }
+    const ghDigest = parseGithubDigest(asset.digest);
+
+    if (
+      spec.checksum.kind === "shasums256" ||
+      spec.checksum.kind === "yq-checksums" ||
+      spec.checksum.kind === "per-asset-sha256"
+    ) {
+      let sha256: string;
+      if (spec.checksum.kind === "per-asset-sha256") {
+        const sidecarName = `${assetName}${spec.checksum.suffix}`;
+        const sidecar = byName.get(sidecarName);
+        if (!sidecar) throw new Error(`${spec.id}: missing sidecar ${sidecarName}`);
+        sha256 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 64);
+      } else {
+        const found = sha256Map?.[assetName];
+        if (!found) throw new Error(`${spec.id}: ${assetName} missing from checksum file`);
+        sha256 = normalizeSha256(found, `${spec.id} ${assetName}`);
+      }
+      if (ghDigest && ghDigest !== sha256) {
+        throw new Error(
+          `${spec.id} ${assetName}: checksum mismatch between upstream file (${sha256}) and GitHub asset.digest (${ghDigest})`,
+        );
+      }
+      sources[targetKey] = {
+        asset: assetName,
+        sha256,
+        provenance: "upstream-sha256-file",
+      };
+      continue;
+    }
+
+    if (
+      spec.checksum.kind === "sha512-file" ||
+      spec.checksum.kind === "per-asset-sha512-optional-win"
+    ) {
+      let expected512: string | undefined;
+      if (spec.checksum.kind === "sha512-file") {
+        expected512 = sha512Map?.[assetName];
+        if (!expected512) throw new Error(`${spec.id}: ${assetName} missing from SHA-512 file`);
+      } else {
+        const sidecar = byName.get(`${assetName}${spec.checksum.suffix}`);
+        if (sidecar) {
+          expected512 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 128);
+        }
+      }
+
+      if (expected512) {
+        const reused = canReuseVerifiedEntry(existing, ver, tag, targetKey, assetName, undefined, ghDigest);
+        if (reused && reused.provenance === "upstream-sha512-verified-https-sha256") {
+          sources[targetKey] = reused;
+        } else {
+          const verified = await fetchVerifiedSha256(asset.browser_download_url, {
+            expectedSha256: ghDigest ?? undefined,
+            expectedSha512: expected512,
+          });
+          sources[targetKey] = {
+            asset: assetName,
+            sha256: verified.sha256,
+            provenance: verified.provenance,
+          };
+        }
+        continue;
+      }
+    }
+
+    if (!ghDigest) {
+      console.warn(`warning: ${spec.id} ${assetName} lacks checksum file and GitHub asset.digest; using https-computed`);
+    }
+    const reused = canReuseVerifiedEntry(existing, ver, tag, targetKey, assetName, undefined, ghDigest);
+    if (reused) {
+      sources[targetKey] = reused;
+    } else {
+      const verified = await fetchVerifiedSha256(asset.browser_download_url, {
+        expectedSha256: ghDigest ?? undefined,
+      });
+      sources[targetKey] = {
+        asset: assetName,
+        sha256: verified.sha256,
+        provenance: verified.provenance,
+      };
+    }
+  }
+
+  return { version: ver, tag, updatedAt: nowIso, sources };
+}
+
+async function resolveGo(nowIso: string): Promise<UpstreamManifestData> {
+  const raw = await fetchText("https://go.dev/dl/?mode=json");
+  const parsed = parseGoReleasesJson(raw);
+  const sources: Record<string, UpstreamSourceEntry> = {};
+  for (const [k, t] of Object.entries(parsed.targets)) {
+    sources[k] = {
+      asset: t.asset,
+      url: t.url,
+      sha256: normalizeSha256(t.sha256!, `go ${k}`),
+      provenance: "upstream-json-sha256",
+    };
+  }
+  return { version: parsed.version, tag: parsed.tag, updatedAt: nowIso, sources };
+}
+
+async function resolveNode(nowIso: string): Promise<UpstreamManifestData> {
+  const rawIndex = await fetchText("https://nodejs.org/dist/index.json");
+  const { version, tag, shasumsUrl } = parseNodeIndexJson(rawIndex);
+  const sums = parseShasums256(await fetchText(shasumsUrl));
+  const assets: Record<string, string> = {
+    "linux-x86_64": `node-${tag}-linux-x64.tar.xz`,
+    "linux-aarch64": `node-${tag}-linux-arm64.tar.xz`,
+    "macos-x86_64": `node-${tag}-darwin-x64.tar.xz`,
+    "macos-aarch64": `node-${tag}-darwin-arm64.tar.xz`,
+    "windows-x86_64": `node-${tag}-win-x64.zip`,
+    "windows-aarch64": `node-${tag}-win-arm64.zip`,
+  };
+  const sources: Record<string, UpstreamSourceEntry> = {};
+  for (const [k, asset] of Object.entries(assets)) {
+    const sha = sums[asset];
+    if (!sha) throw new Error(`node: ${asset} missing from ${shasumsUrl}`);
+    sources[k] = {
+      asset,
+      url: `https://nodejs.org/dist/${tag}/${asset}`,
+      sha256: sha,
+      provenance: "upstream-sha256-file",
+    };
+  }
+  return { version, tag, updatedAt: nowIso, sources };
+}
+
+async function resolveZig(nowIso: string): Promise<UpstreamManifestData> {
+  const raw = await fetchText("https://ziglang.org/download/index.json");
+  const parsed = parseZigIndexJson(raw);
+  const sources: Record<string, UpstreamSourceEntry> = {};
+  for (const [k, t] of Object.entries(parsed.targets)) {
+    sources[k] = {
+      asset: t.asset,
+      url: t.url,
+      sha256: normalizeSha256(t.sha256!, `zig ${k}`),
+      provenance: "upstream-json-sha256",
+    };
+  }
+  return { version: parsed.version, tag: parsed.tag, updatedAt: nowIso, sources };
+}
+
+async function resolveTemurin(nowIso: string): Promise<UpstreamManifestData> {
+  const raw = await fetchText("https://api.adoptium.net/v3/assets/latest/21/hotspot");
+  const parsed = parseTemurinAssetsJson(raw);
+  const sources: Record<string, UpstreamSourceEntry> = {};
+  for (const [k, t] of Object.entries(parsed.targets)) {
+    sources[k] = {
+      asset: t.asset,
+      url: t.url,
+      sha256: normalizeSha256(t.sha256!, `temurin ${k}`),
+      provenance: "upstream-json-sha256",
+    };
+  }
+  return { version: parsed.version, tag: parsed.tag, updatedAt: nowIso, sources };
+}
+
+async function resolveDotnet(nowIso: string): Promise<UpstreamManifestData> {
+  const indexRaw = await fetchText(
+    "https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/releases-index.json",
+  );
+  const releasesUrl = parseDotnetReleasesIndexJson(indexRaw, "10.0");
+  const parsed = parseDotnetReleasesJson(await fetchText(releasesUrl));
+  const existing = await readExistingUpstream("dotnet");
+  const sources: Record<string, UpstreamSourceEntry> = {};
+
+  for (const [k, t] of Object.entries(parsed.targets)) {
+    const reused = canReuseVerifiedEntry(existing, parsed.version, parsed.tag, k, t.asset, t.url, null);
+    if (reused && reused.provenance === "upstream-sha512-verified-https-sha256") {
+      sources[k] = reused;
+      continue;
+    }
+    const verified = await fetchVerifiedSha256(t.url, { expectedSha512: t.sha512 });
+    sources[k] = {
+      asset: t.asset,
+      url: t.url,
+      sha256: verified.sha256,
+      provenance: verified.provenance,
+    };
+  }
+  return { version: parsed.version, tag: parsed.tag, updatedAt: nowIso, sources };
+}
+
+async function validateAllPackages(vgetBin: string): Promise<string[]> {
+  const dirs = readdirSync("./packages", { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+  for (const id of dirs) {
+    (await exec([vgetBin, "validate", `packages/${id}/vpkg.ts`])).validate();
+  }
+  return dirs;
+}
+
+async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<void> {
+  const report = (
+    await exec([
+      vgetBin,
+      "registry",
+      "index",
+      "./packages",
+      "--out",
+      "./feed",
+      "--name",
+      "vaelget-feed",
+      "--base-url",
+      feedBaseUrl,
+      "--json",
+    ])
+  )
+    .validate()
+    .json<{ indexed: unknown[] }>();
+
+  const feedJson = JSON.parse(await readTextFile("./feed/feed.json")) as { expires_at?: string };
+  const msLeft = feedJson.expires_at ? Date.parse(feedJson.expires_at) - Date.now() : 0;
+  const sigExists = existsSync("./feed/feed.json.sig");
+  const needsSign =
+    report.indexed.length > 0 ||
+    !sigExists ||
+    msLeft < 7 * 86_400_000 ||
+    envGet("FORCE_RESIGN") === "true";
+
+  const pem = envGet("VAELGET_FEED_SIGNING_KEY");
+  if (needsSign && pem) {
+    const keyPath = `/tmp/vaelget-feed-${Date.now()}.key`;
+    try {
+      await writeFileAtomic(keyPath, pem, { mode: 0o600 });
+      await chmod(keyPath, 0o600);
+      (await exec([vgetBin, "registry", "sign", "./feed", "--key", keyPath, "--expires-in", "14d"])).validate();
+    } finally {
+      await rm(keyPath).catch(() => {});
+    }
+  }
+
+  const verifyArgs = [vgetBin, "registry", "verify", "./feed"];
+  const requireSig = envGet("REQUIRE_FEED_SIG") === "true";
+  const hasPub = existsSync("./vaelget-feed.pub");
+  const hasSig = existsSync("./feed/feed.json.sig");
+  if (requireSig || (hasPub && hasSig)) {
+    if (!hasPub) throw new Error("REQUIRE_FEED_SIG is true but ./vaelget-feed.pub is missing");
+    verifyArgs.push("--pubkey", "./vaelget-feed.pub", "--require-sig");
+  }
+  (await exec(verifyArgs)).validate();
+}
+
+async function main(): Promise<void> {
+  const vgetBin = envGet("VGET_BIN") || "vget";
+  const feedBaseUrl = envGet("FEED_BASE_URL") || DEFAULT_FEED_BASE_URL;
+  const filter = (envGet("PKG_FILTER") || "").trim();
+  const token = envGet("GITHUB_TOKEN") || undefined;
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+
+  const apiResolvers: Readonly<Record<string, (ts: string) => Promise<UpstreamManifestData>>> = {
+    go: resolveGo,
+    node: resolveNode,
+    zig: resolveZig,
+    temurin: resolveTemurin,
+    dotnet: resolveDotnet,
+  };
+
+  const allIds = [
+    ...Object.keys(apiResolvers),
+    ...GITHUB_PACKAGES.map((p) => p.id),
+  ];
+
+  if (filter && !allIds.includes(filter)) {
+    throw new Error(`unknown PKG_FILTER ${JSON.stringify(filter)}`);
+  }
+
+  const updated: string[] = [];
+  for (const [id, resolver] of Object.entries(apiResolvers)) {
+    if (filter && filter !== id) continue;
+    const data = await resolver(nowIso);
+    const changed = await writeUpstreamIfChanged(id, data);
+    console.log(`${id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
+    if (changed) updated.push(id);
+  }
+
+  for (const spec of GITHUB_PACKAGES) {
+    if (filter && filter !== spec.id) continue;
+    const data = await resolveGithubPackage(spec, token, nowIso);
+    const changed = await writeUpstreamIfChanged(spec.id, data);
+    console.log(`${spec.id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
+    if (changed) updated.push(spec.id);
+  }
+
+  const validated = await validateAllPackages(vgetBin);
+  console.log(`validated ${validated.length} packages`);
+
+  await indexAndSignFeed(vgetBin, feedBaseUrl);
+  console.log(`feed indexed and verified (${updated.length} upstream files changed)`);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.stack || err.message : String(err));
+  process.exitCode = 1;
+});

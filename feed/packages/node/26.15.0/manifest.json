@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "node",
+    "name": "Node.js",
+    "version": "26.15.0",
+    "kind": "external",
+    "description": "Node.js JavaScript runtime (LTS)",
+    "homepage": "https://nodejs.org/",
+    "license": "MIT",
+    "tags": [
+      "runtime",
+      "javascript",
+      "nodejs",
+      "npm"
+    ]
+  },
+  "demands": {
+    "env": true,
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.xz",
+      "sha256": "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "bin/node",
+      "allow_relative_symlinks": true
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.xz",
+      "sha256": "9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "bin/node",
+      "allow_relative_symlinks": true
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-x64.tar.xz",
+      "sha256": "6ea62e191315c53c3151e0e28ea4bf7c170b72872774d34f9d7176b5f411aa22",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "bin/node",
+      "allow_relative_symlinks": true
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.xz",
+      "sha256": "301ba5407ac685098145d542eebcba79937595064d4b65a57a94321821c2cf1f",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "bin/node",
+      "allow_relative_symlinks": true
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip",
+      "sha256": "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "node.exe"
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-arm64.zip",
+      "sha256": "bc314197252db356d936f0e3d9c5e6f7fe3440769d1e34360994dae99cbdf32b",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "node.exe"
+    }
+  ],
+  "install": {
+    "copy_dirs": [
+      {
+        "src": ".",
+        "root": "app",
+        "dest": ".",
+        "allow_relative_symlinks": true,
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": ".",
+        "root": "app",
+        "dest": ".",
+        "os": [
+          "windows"
+        ]
+      }
+    ],
+    "bins": [
+      {
+        "src": "app:bin/node",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "app:bin/npm",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "app:bin/npx",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "app:node.exe",
+        "os": [
+          "windows"
+        ]
+      },
+      {
+        "src": "app:npm.cmd",
+        "os": [
+          "windows"
+        ]
+      },
+      {
+        "src": "app:npx.cmd",
+        "os": [
+          "windows"
+        ]
+      }
+    ],
+    "add_to_path": [
+      {
+        "root": "app",
+        "path": "bin",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "root": "app",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
