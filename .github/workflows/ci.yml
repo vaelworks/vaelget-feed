@@ -117,6 +117,25 @@ jobs:
           echo "log_level=${LOG_LEVEL:-normal} effective_log_level=${effective_log_level} runner_debug=${RUNNER_DEBUG:-} package=${PKG_FILTER:-all}"
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
+          shopt -s nullglob
+          flat_manifests=(packages/*/vpkg.vts)
+          shopt -u nullglob
+          if [ "${#flat_manifests[@]}" -gt 0 ]; then
+            echo "::error::misplaced package manifest(s) outside a shard directory: ${flat_manifests[*]}" >&2
+            exit 1
+          fi
+          for manifest in packages/*/*/vpkg.vts; do
+            if [ -f "$manifest" ]; then
+              rest="${manifest#packages/}"
+              shard="${rest%%/*}"
+              rest="${rest#*/}"
+              pkg_id="${rest%%/*}"
+              if [ "${pkg_id:0:1}" != "$shard" ]; then
+                echo "::error::manifest sits in wrong shard folder: ${manifest} (expected packages/${pkg_id:0:1}/${pkg_id}/vpkg.vts)" >&2
+                exit 1
+              fi
+            fi
+          done
           manifests=()
           if [ -n "${PKG_FILTER:-}" ]; then
             rest="${PKG_FILTER},"
@@ -132,7 +151,8 @@ jobs:
                 echo "::error::invalid package id in PKG_FILTER: ${pkg_id}" >&2
                 exit 1
               fi
-              manifest="packages/${pkg_id}/vpkg.vts"
+              shard="${pkg_id:0:1}"
+              manifest="packages/${shard}/${pkg_id}/vpkg.vts"
               if [ ! -f "$manifest" ]; then
                 echo "::error::unknown package id in PKG_FILTER: ${pkg_id}" >&2
                 exit 1
@@ -140,7 +160,7 @@ jobs:
               manifests+=("$manifest")
             done
           else
-            for manifest in packages/*/vpkg.vts; do
+            for manifest in packages/*/*/vpkg.vts; do
               if [ -f "$manifest" ]; then
                 manifests+=("$manifest")
               fi

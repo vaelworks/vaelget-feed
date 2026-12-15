@@ -17,6 +17,8 @@ import {
   normalizeSemver,
   normalizeSha256,
   normalizeSha512,
+  packageDirRel,
+  packageShard,
   parseDotnetReleasesIndexJson,
   parseDotnetReleasesJson,
   parseGithubDigestStrict,
@@ -558,7 +560,7 @@ async function fetchVerifiedSha256(
 }
 
 async function readExistingReleases(pkgId: string): Promise<PackageReleasesData | null> {
-  const filePath = resolve(`packages/${pkgId}/versions.ts`);
+  const filePath = resolve(`${packageDirRel(pkgId)}/versions.ts`);
   if (!existsSync(filePath)) return null;
   try {
     const mod = (await import(`file://${filePath}?t=${Date.now()}`)) as {
@@ -837,14 +839,54 @@ async function resolveDotnet(nowIso: string): Promise<UpstreamManifestData> {
 }
 
 async function validateAllPackages(vgetBin: string): Promise<string[]> {
-  const dirs = readdirSync("./packages", { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name)
-    .sort();
-  for (const id of dirs) {
-    (await exec([vgetBin, "validate", `packages/${id}/vpkg.vts`])).validate();
+  const root = "./packages";
+  const entries = readdirSync(root, { withFileTypes: true }).sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  const ids: string[] = [];
+  for (const entry of entries) {
+    const entryPath = join(root, entry.name);
+    if (!entry.isDirectory()) {
+      if (entry.name === "vpkg.vts") {
+        throw new Error(`misplaced package manifest outside a shard directory: ${entryPath}`);
+      }
+      continue;
+    }
+    if (existsSync(join(entryPath, "vpkg.vts"))) {
+      throw new Error(
+        `misplaced package manifest outside a shard directory: ${entryPath}/vpkg.vts (expected ${packageDirRel(entry.name)}/vpkg.vts)`,
+      );
+    }
+    const shard = entry.name;
+    const children = readdirSync(entryPath, { withFileTypes: true }).sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    );
+    for (const child of children) {
+      const childPath = join(entryPath, child.name);
+      if (!child.isDirectory()) {
+        if (child.name === "vpkg.vts") {
+          throw new Error(
+            `misplaced package manifest outside a shard directory: ${childPath} (expected packages/<shard>/<id>/vpkg.vts)`,
+          );
+        }
+        continue;
+      }
+      const id = child.name;
+      const expectedShard = packageShard(id);
+      if (expectedShard !== shard) {
+        throw new Error(
+          `misplaced package ${JSON.stringify(id)} in shard ${JSON.stringify(shard)}: expected ${packageDirRel(id)}`,
+        );
+      }
+      const manifest = join(childPath, "vpkg.vts");
+      if (!existsSync(manifest)) {
+        throw new Error(`missing package manifest: ${packageDirRel(id)}/vpkg.vts`);
+      }
+      (await exec([vgetBin, "validate", manifest])).validate();
+      ids.push(id);
+    }
   }
-  return dirs;
+  return ids;
 }
 
 async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<void> {
@@ -1059,7 +1101,7 @@ async function main(): Promise<void> {
 
   for (const [id, version] of pinByPackage) {
     const existing = working.get(id) ?? (await readExistingReleases(id));
-    if (!existing) throw new Error(`cannot pin latest for ${id}: packages/${id}/versions.ts is missing`);
+    if (!existing) throw new Error(`cannot pin latest for ${id}: ${packageDirRel(id)}/versions.ts is missing`);
     const pinned = applyLatestPin(existing, version);
     working.set(id, pinned.data);
     if (pinned.changed) {
@@ -1072,7 +1114,7 @@ async function main(): Promise<void> {
 
   for (const id of clearLatestIds) {
     const existing = working.get(id) ?? (await readExistingReleases(id));
-    if (!existing) throw new Error(`cannot clear latest pin for ${id}: packages/${id}/versions.ts is missing`);
+    if (!existing) throw new Error(`cannot clear latest pin for ${id}: ${packageDirRel(id)}/versions.ts is missing`);
     const cleared = clearLatestPin(existing);
     working.set(id, cleared.data);
     if (cleared.changed) {
@@ -1086,7 +1128,7 @@ async function main(): Promise<void> {
   for (const id of changedIds) {
     const data = working.get(id);
     if (!data) throw new Error(`internal error: missing merged release data for ${id}`);
-    await writeFileAtomic(`packages/${id}/versions.ts`, renderVersionsTs(data), { mode: 0o644 });
+    await writeFileAtomic(`${packageDirRel(id)}/versions.ts`, renderVersionsTs(data), { mode: 0o644 });
   }
 
   const validated = await validateAllPackages(vgetBin);

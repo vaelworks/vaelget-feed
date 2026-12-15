@@ -1,7 +1,7 @@
 # Repository Guide
 
 - **Default branch:** `dev` (`main` and `master` do not exist).
-- **Layout:** Package recipes live under `packages/<id>/{vpkg.vts,versions.ts}`, engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
+- **Layout:** Package recipes live under `packages/<shard>/<id>/{vpkg.vts,versions.ts}`, where `<shard>` is the package id's first character (`a`, `b`, `c`, ...; shard folders are created on demand). Engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
 
 ## Verification Commands
 
@@ -12,7 +12,7 @@ vjs eng/check-action-pins.vts
 vjs test eng/feed-lib.test.ts
 bun test ./eng/feed-lib.test.ts
 deno test --no-check --allow-read --allow-write --allow-env eng/feed-lib.test.ts
-for m in packages/*/vpkg.vts; do vget validate "$m"; done
+for m in packages/*/*/vpkg.vts; do vget validate "$m"; done
 vget registry verify ./feed
 ```
 

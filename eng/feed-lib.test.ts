@@ -11,6 +11,8 @@ import {
   mergeReleaseHistory,
   normalizeLogLevel,
   normalizeSemver,
+  packageDirRel,
+  packageShard,
   parseDotnetReleasesIndexJson,
   parseDotnetReleasesJson,
   parseGithubDigest,
@@ -37,6 +39,20 @@ import {
 // Unit tests below are the permitted critical parser/checksum unit-test case:
 // pure parsers and pure fail-closed policy decisions in feed-lib.ts that an
 // integration run (network plus vget) cannot assert exactly or cheaply.
+
+test("packageShard and packageDirRel: shard by first character and fail closed on invalid ids", () => {
+  assert.equal(packageShard("jq"), "j");
+  assert.equal(packageShard("git-cliff"), "g");
+  assert.equal(packageShard("7zip"), "7");
+  assert.equal(packageDirRel("jq"), "packages/j/jq");
+  assert.equal(packageDirRel("git-cliff"), "packages/g/git-cliff");
+  assert.equal(packageDirRel("7zip"), "packages/7/7zip");
+
+  for (const bad of ["", "JQ", "Bad", "-jq", "a/b", "../etc", "..", "a b", "a_b", "a.b"]) {
+    assert.throws(() => packageShard(bad), undefined, `expected packageShard(${JSON.stringify(bad)}) to throw`);
+    assert.throws(() => packageDirRel(bad), undefined, `expected packageDirRel(${JSON.stringify(bad)}) to throw`);
+  }
+});
 
 test("normalizeSemver: strips supported upstream prefixes and pads 2-part Go versions", () => {
   assert.equal(normalizeSemver("v10.5.2"), "10.5.2");

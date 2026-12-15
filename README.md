@@ -1,6 +1,6 @@
 # vaelget-feed
 
-Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Package configs (`packages/<id>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<id>/versions.ts`).
+Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Package configs (`packages/<shard>/<id>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<shard>/<id>/versions.ts`), where `<shard>` is the package id's first character (`a`, `b`, `c`, ...) and shard folders are created on demand.
 
 - **Feed URL:** `https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed`
 - **macOS zero-Xcode-CLT guarantee:** Every package uses official prebuilt upstream binaries or archives (`kind = "external"`), with verified SHA-256 checksums before extraction. Zero source builds, zero Homebrew, and zero Xcode Command Line Tools are required on macOS.
@@ -78,7 +78,7 @@ vjs test eng/feed-lib.test.ts
 vjs eng/check-action-pins.vts
 
 # Validate all 31 package manifests and verify the local feed
-for m in packages/*/vpkg.vts; do vget validate "$m"; done
+for m in packages/*/*/vpkg.vts; do vget validate "$m"; done
 vget registry verify ./feed
 
 # Sandbox install smoke test (does not touch host directories)
@@ -89,7 +89,7 @@ vget --root /tmp/vaelget-smoke --registry ./feed install ripgrep
 
 ## Release History, Latest Pinning, and Per-Tool Updates
 
-Each package stores its full append-only version history in `packages/<id>/versions.ts` (`latest`, optional explicit `latestPin`, and per-version `tag`, `releasedAt`, and canonical ordered `sources`). `packages/<id>/vpkg.vts` imports that history and expands every release through `defineExternalReleases` + `sourceMatrix`, so adding a version never rewrites older entries.
+Each package stores its full append-only version history in `packages/<shard>/<id>/versions.ts` (`latest`, optional explicit `latestPin`, and per-version `tag`, `releasedAt`, and canonical ordered `sources`). `packages/<shard>/<id>/vpkg.vts` imports that history and expands every release through `defineExternalReleases` + `sourceMatrix`, so adding a version never rewrites older entries. Shard folders are named for the package id's first character (`a`, `b`, `c`, ...) and created on demand.
 
 `eng/update-feed.vts` supports targeted maintenance via CLI flags (which override the matching environment variables) or environment variables:
 

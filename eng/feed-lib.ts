@@ -31,6 +31,23 @@ export interface ParsedTargetRef {
 
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 const HEX_128_RE = /^[0-9a-f]{128}$/;
+const PACKAGE_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * Validate a package id and return its first-character shard directory name.
+ * Throws on empty, uppercase, path-traversal, or otherwise invalid ids.
+ */
+export function packageShard(id: string): string {
+  if (typeof id !== "string" || !PACKAGE_ID_RE.test(id)) {
+    throw new Error(`invalid package id: ${JSON.stringify(id)}`);
+  }
+  return id[0]!;
+}
+
+/** Return the repo-relative sharded package directory `packages/<shard>/<id>`. */
+export function packageDirRel(id: string): string {
+  return `packages/${packageShard(id)}/${id}`;
+}
 
 /** Create a prototype-less dictionary safe for arbitrary external keys. */
 function emptyRecord<T>(): Record<string, T> {
@@ -684,7 +701,7 @@ export function renderUpstreamTs(data: UpstreamManifestData): string {
   return lines.join("\n");
 }
 
-/** One versioned release in `packages/<id>/versions.ts`. */
+/** One versioned release in `packages/<shard>/<id>/versions.ts`. */
 export interface ReleaseRecord {
   readonly tag: string;
   readonly releasedAt: string;
@@ -696,7 +713,7 @@ export interface IncomingRelease extends ReleaseRecord {
   readonly version: string;
 }
 
-/** Append-only release history stored in `packages/<id>/versions.ts`. */
+/** Append-only release history stored in `packages/<shard>/<id>/versions.ts`. */
 export interface PackageReleasesData {
   readonly latest: string;
   readonly latestPin?: string;
