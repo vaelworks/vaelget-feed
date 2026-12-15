@@ -1,0 +1,43 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "go",
+    name: "Go",
+    description: "Go programming language toolchain",
+    homepage: "https://go.dev/",
+    license: "BSD-3-Clause",
+    tags: ["runtime", "compiler", "go", "golang"],
+  },
+  demands: { network: true, env: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "bin/go.exe" : "bin/go"),
+      },
+    ),
+  install: {
+    copyDirs: [
+      { src: ".", root: "app", dest: "." },
+    ],
+    bins: [
+      { src: "app:bin/go", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/gofmt", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/go.exe", os: [OS.WINDOWS] },
+      { src: "app:bin/gofmt.exe", os: [OS.WINDOWS] },
+    ],
+    env: [
+      { key: "GOROOT", root: "app" },
+    ],
+    addToPath: [
+      { root: "app", path: "bin" },
+    ],
+  },
+});

@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "git-cliff",
+    name: "git-cliff",
+    description: "Highly customizable changelog generator that follows Conventional Commit specifications",
+    homepage: "https://git-cliff.org/",
+    license: "MIT OR Apache-2.0",
+    tags: ["git", "changelog", "release", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "orhun/git-cliff", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "git-cliff.exe" : "git-cliff"),
+        omitAbi: ["musl"],
+      },
+    ),
+  install: {
+    bins: [
+      { src: "git-cliff", os: [OS.LINUX, OS.MACOS] },
+      { src: "git-cliff.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

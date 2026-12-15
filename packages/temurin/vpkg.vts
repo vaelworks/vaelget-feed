@@ -1,0 +1,49 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "temurin",
+    name: "Eclipse Temurin JDK 21",
+    description: "Eclipse Temurin OpenJDK 21 LTS distribution",
+    homepage: "https://adoptium.net/",
+    license: "GPL-2.0-only WITH Classpath-exception-2.0",
+    tags: ["runtime", "java", "jdk", "openjdk", "temurin"],
+  },
+  demands: { network: true, env: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: (t) => (t.os === OS.MACOS ? 3 : 1),
+        allowRelativeSymlinks: (t) => t.os === OS.LINUX,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "bin/java.exe" : "bin/java"),
+      },
+    ),
+  install: {
+    copyDirs: [
+      { src: ".", root: "app", dest: ".", allowRelativeSymlinks: true, os: [OS.LINUX] },
+      { src: ".", root: "app", dest: ".", os: [OS.MACOS, OS.WINDOWS] },
+    ],
+    bins: [
+      { src: "app:bin/java", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/javac", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/jar", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/jshell", os: [OS.LINUX, OS.MACOS] },
+      { src: "app:bin/java.exe", os: [OS.WINDOWS] },
+      { src: "app:bin/javac.exe", os: [OS.WINDOWS] },
+      { src: "app:bin/jar.exe", os: [OS.WINDOWS] },
+      { src: "app:bin/jshell.exe", os: [OS.WINDOWS] },
+    ],
+    env: [
+      { key: "JAVA_HOME", root: "app" },
+    ],
+    addToPath: [
+      { root: "app", path: "bin" },
+    ],
+  },
+});

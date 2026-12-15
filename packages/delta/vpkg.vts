@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "delta",
+    name: "delta",
+    description: "Syntax-highlighting pager for git, diff, grep, and blame output",
+    homepage: "https://dandavison.github.io/delta/",
+    license: "MIT",
+    tags: ["git", "diff", "pager", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "dandavison/delta", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "delta.exe" : "delta"),
+        omitAbi: ["musl"],
+      },
+    ),
+  install: {
+    bins: [
+      { src: "delta", os: [OS.LINUX, OS.MACOS] },
+      { src: "delta.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

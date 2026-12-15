@@ -1,7 +1,7 @@
 # Repository Guide
 
 - **Default branch:** `dev` (`main` and `master` do not exist).
-- **Layout:** Package recipes live under `packages/<id>/{vpkg.ts,upstream.ts}`, engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
+- **Layout:** Package recipes live under `packages/<id>/{vpkg.vts,versions.ts}`, engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
 
 ## Verification Commands
 
@@ -12,7 +12,7 @@ vjs eng/check-action-pins.vts
 vjs test eng/feed-lib.test.ts
 bun test ./eng/feed-lib.test.ts
 deno test --no-check --allow-read --allow-write --allow-env eng/feed-lib.test.ts
-for m in packages/*/vpkg.ts; do vget validate "$m"; done
+for m in packages/*/vpkg.vts; do vget validate "$m"; done
 vget registry verify ./feed
 ```
 
@@ -29,7 +29,7 @@ vget registry verify ./feed --pubkey ./vaelget-feed.pub --require-sig
    - **Tier 1 (`upstream-json-sha256` / `upstream-sha256-file`):** Parse official vendor JSON SHA-256 or official SHA-256 checksum files and cross-check against GitHub `asset.digest` when both exist. Fail closed on mismatch.
    - **Tier 2 (`upstream-sha512-verified-https-sha256`):** When upstream provides SHA-512 only (`dotnet`, `caddy`, `git-cliff` Unix), stream the archive over HTTPS, verify the computed SHA-512 matches the official digest (and verify `dl.sha256` matches GitHub `asset.digest` when present), and record the verified SHA-256.
    - **Tier 3 (`github-asset-digest-verified`):** When upstream provides no checksum file, verify GitHub `asset.digest` (`sha256:...`) over a fresh HTTPS stream.
-3. **Never edit `upstream.ts` checksums by hand.** Always regenerate via `vjs eng/update-feed.vts`.
+3. **Never edit `versions.ts` checksums by hand.** Always regenerate via `vjs eng/update-feed.vts`.
 4. **Signing key hygiene:** Never commit private keys. `eng/update-feed.vts` writes `VAELGET_FEED_SIGNING_KEY` only to an ephemeral `0o600` temp file cleaned in `finally`. Never log `GITHUB_TOKEN` or `VAELGET_FEED_SIGNING_KEY`, and never enable `set -x` in steps with secrets.
 5. **Workflow hardening:** Every third-party `uses:` in `.github/workflows/*.yml` must be pinned to a 40-char lowercase hex commit SHA with a version comment. Workflow inputs must be bound via `env:` and never interpolated directly in `run:`.
 

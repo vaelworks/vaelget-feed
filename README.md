@@ -1,6 +1,6 @@
 # vaelget-feed
 
-Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives.
+Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Package configs (`packages/<id>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<id>/versions.ts`).
 
 - **Feed URL:** `https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed`
 - **macOS zero-Xcode-CLT guarantee:** Every package uses official prebuilt upstream binaries or archives (`kind = "external"`), with verified SHA-256 checksums before extraction. Zero source builds, zero Homebrew, and zero Xcode Command Line Tools are required on macOS.
@@ -78,10 +78,24 @@ vjs test eng/feed-lib.test.ts
 vjs eng/check-action-pins.vts
 
 # Validate all 31 package manifests and verify the local feed
-for m in packages/*/vpkg.ts; do vget validate "$m"; done
+for m in packages/*/vpkg.vts; do vget validate "$m"; done
 vget registry verify ./feed
 
 # Sandbox install smoke test (does not touch host directories)
 vget --root /tmp/vaelget-smoke --registry ./feed install ripgrep
 /tmp/vaelget-smoke/bin/rg --version
 ```
+
+
+## Release History, Latest Pinning, and Per-Tool Updates
+
+Each package stores its full append-only version history in `packages/<id>/versions.ts` (`latest`, optional explicit `latestPin`, and per-version `tag`, `releasedAt`, and canonical ordered `sources`). `packages/<id>/vpkg.vts` imports that history and expands every release through `defineExternalReleases` + `sourceMatrix`, so adding a version never rewrites older entries.
+
+`eng/update-feed.vts` supports targeted maintenance via CLI flags (which override the matching environment variables) or environment variables:
+
+- `--pkg <id>[,<id>...]` / `PKG_FILTER` — pull upstream updates only for the listed package IDs.
+- `--set-latest <id>=<ver>` / `SET_LATEST` — pin catalog `latest` for one or more packages to an already-tracked version (emits `latestPin` in `versions.ts`).
+- `--clear-latest-pin <id>[,<id>...]` / `CLEAR_LATEST_PIN` — unpin `latest` so it returns to the highest tracked SemVer.
+- `--no-pull` / `NO_PULL=true` — skip upstream network fetches (useful with pin changes or a local re-index).
+
+The `update-feed` workflow forwards `package`, `set_latest`, `clear_latest_pin`, `no_pull`, `dry_run`, `force_resign`, and `log_level` dispatch inputs. When `open_pr=true` (and `dry_run` is false) it pushes a `feed/update-<run-id>[-<package>]` branch and opens a pull request with `gh`; otherwise it pushes directly to the branch as before.

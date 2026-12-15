@@ -10,7 +10,7 @@
   },
   "vaelget": {
     "repo": "neotales/vaelget",
-    "commit": "c3eb527ea53ba4e5adb9cdecd39a72b7c5803872",
+    "commit": "bbb438cdd420ed85f214de863ff2684771044c90",
     "rustToolchain": "1.100.0"
   }
 }

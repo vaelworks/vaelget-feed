@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "bun",
+    name: "Bun",
+    description: "Fast all-in-one JavaScript and TypeScript runtime",
+    homepage: "https://bun.sh/",
+    license: "MIT",
+    tags: ["runtime", "javascript", "typescript", "bun"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "oven-sh/bun", tag: rel.tag },
+        format: "zip",
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "bun.exe" : "bun"),
+        omitAbi: ["musl"],
+      },
+    ),
+  install: {
+    bins: [
+      { src: "bun", os: [OS.LINUX, OS.MACOS] },
+      { src: "bun.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

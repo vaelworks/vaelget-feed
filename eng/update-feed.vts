@@ -8,8 +8,11 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 
 import {
+  applyLatestPin,
   assertHttpsUrl,
+  clearLatestPin,
   decideFeedSigning,
+  mergeReleaseHistory,
   normalizeLogLevel,
   normalizeSemver,
   normalizeSha256,
@@ -19,16 +22,20 @@ import {
   parseGithubDigestStrict,
   parseGoReleasesJson,
   parseNodeIndexJson,
+  parsePackageFilterList,
+  parseSetLatestSpecs,
   parseSha512Sums,
   parseShasums256,
   parseSingleDigest,
   parseTemurinAssetsJson,
   parseYqChecksums,
   parseZigIndexJson,
-  renderUpstreamTs,
+  renderVersionsTs,
   resolveTmpRoot,
   selectChecksumProvenance,
+  type IncomingRelease,
   type LogLevel,
+  type PackageReleasesData,
   type Provenance,
   type UpstreamManifestData,
   type UpstreamSourceEntry,
@@ -550,21 +557,21 @@ async function fetchVerifiedSha256(
   }
 }
 
-async function readExistingUpstream(pkgId: string): Promise<UpstreamManifestData | null> {
-  const filePath = resolve(`packages/${pkgId}/upstream.ts`);
+async function readExistingReleases(pkgId: string): Promise<PackageReleasesData | null> {
+  const filePath = resolve(`packages/${pkgId}/versions.ts`);
   if (!existsSync(filePath)) return null;
   try {
     const mod = (await import(`file://${filePath}?t=${Date.now()}`)) as {
-      UPSTREAM?: UpstreamManifestData;
+      RELEASES?: PackageReleasesData;
     };
-    return mod.UPSTREAM ?? null;
+    return mod.RELEASES ?? null;
   } catch {
     return null;
   }
 }
 
 function canReuseVerifiedEntry(
-  existing: UpstreamManifestData | null,
+  existing: PackageReleasesData | null,
   version: string,
   tag: string,
   targetKey: string,
@@ -573,49 +580,12 @@ function canReuseVerifiedEntry(
   expectedSha256: string | null,
 ): UpstreamSourceEntry | null {
   if (envGet("FORCE_REFRESH") === "true" || !existing) return null;
-  if (existing.version !== version || existing.tag !== tag) return null;
-  const entry = existing.sources[targetKey];
+  const release = existing.versions[version];
+  if (!release || release.tag !== tag) return null;
+  const entry = release.sources[targetKey];
   if (!entry || entry.asset !== asset || entry.url !== url) return null;
   if (expectedSha256 && entry.sha256 !== expectedSha256) return null;
   return entry;
-}
-
-function sameSources(
-  a: Readonly<Record<string, UpstreamSourceEntry>>,
-  b: Readonly<Record<string, UpstreamSourceEntry>>,
-): boolean {
-  const keysA = Object.keys(a).sort();
-  const keysB = Object.keys(b).sort();
-  if (keysA.length !== keysB.length) return false;
-  for (let i = 0; i < keysA.length; i++) {
-    const k = keysA[i]!;
-    if (k !== keysB[i]) return false;
-    const va = a[k]!;
-    const vb = b[k]!;
-    if (
-      va.asset !== vb.asset ||
-      va.url !== vb.url ||
-      va.sha256 !== vb.sha256 ||
-      va.provenance !== vb.provenance
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
-async function writeUpstreamIfChanged(pkgId: string, next: UpstreamManifestData): Promise<boolean> {
-  const existing = await readExistingUpstream(pkgId);
-  if (
-    existing &&
-    existing.version === next.version &&
-    existing.tag === next.tag &&
-    sameSources(existing.sources, next.sources)
-  ) {
-    return false;
-  }
-  await writeFileAtomic(`packages/${pkgId}/upstream.ts`, renderUpstreamTs(next), { mode: 0o644 });
-  return true;
 }
 
 function fillTemplate(template: string, ver: string, tag: string): string {
@@ -667,7 +637,7 @@ async function resolveGithubPackage(
     sha512Map = parseSha512Sums(await fetchText(sumAsset.browser_download_url));
   }
 
-  const existing = await readExistingUpstream(spec.id);
+  const existing = await readExistingReleases(spec.id);
   const sources: Record<string, UpstreamSourceEntry> = {};
 
   for (const [targetKey, template] of Object.entries(spec.targets)) {
@@ -846,7 +816,7 @@ async function resolveDotnet(nowIso: string): Promise<UpstreamManifestData> {
   );
   const releasesUrl = parseDotnetReleasesIndexJson(indexRaw, "10.0");
   const parsed = parseDotnetReleasesJson(await fetchText(releasesUrl));
-  const existing = await readExistingUpstream("dotnet");
+  const existing = await readExistingReleases("dotnet");
   const sources: Record<string, UpstreamSourceEntry> = {};
 
   for (const [k, t] of Object.entries(parsed.targets)) {
@@ -872,7 +842,7 @@ async function validateAllPackages(vgetBin: string): Promise<string[]> {
     .map((d) => d.name)
     .sort();
   for (const id of dirs) {
-    (await exec([vgetBin, "validate", `packages/${id}/vpkg.ts`])).validate();
+    (await exec([vgetBin, "validate", `packages/${id}/vpkg.vts`])).validate();
   }
   return dirs;
 }
@@ -894,16 +864,21 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
     ])
   )
     .validate()
-    .json<{ indexed: unknown[] }>();
+    .json<{ indexed: unknown[]; latest_updated?: Array<{ id: string; latest: string }> }>();
 
   const feedJson = JSON.parse(await readTextFile("./feed/feed.json")) as { expires_at?: string };
   const msLeft = feedJson.expires_at ? Date.parse(feedJson.expires_at) - Date.now() : 0;
   const sigExists = existsSync("./feed/feed.json.sig");
+  const latestUpdated = report.latest_updated ?? [];
   const needsSign =
     report.indexed.length > 0 ||
+    latestUpdated.length > 0 ||
     !sigExists ||
     msLeft < 7 * 86_400_000 ||
     envGet("FORCE_RESIGN") === "true";
+  logVerbose(
+    `index report: indexed=${report.indexed.length} latest_updated=${latestUpdated.length} sigExists=${sigExists} msLeft=${msLeft}`,
+  );
 
   const pem = envGet("VAELGET_FEED_SIGNING_KEY");
   const hasPub = existsSync("./vaelget-feed.pub");
@@ -941,15 +916,68 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
   (await exec(verifyArgs)).validate();
 }
 
+interface CliOptions {
+  readonly pkg: string[];
+  readonly setLatest: string[];
+  readonly clearLatestPin: string[];
+  readonly noPull: boolean;
+}
+
+function takeCliValue(argv: readonly string[], index: number, arg: string, flag: string): { value: string; nextIndex: number } {
+  const eq = arg.indexOf("=");
+  if (eq >= 0) {
+    const value = arg.slice(eq + 1);
+    if (value === "") throw new Error(`missing value for ${flag}`);
+    return { value, nextIndex: index };
+  }
+  const next = argv[index + 1];
+  if (next === undefined || next === "") throw new Error(`missing value for ${flag}`);
+  return { value: next, nextIndex: index + 1 };
+}
+
+function parseCliArgs(argv: readonly string[]): CliOptions {
+  const pkg: string[] = [];
+  const setLatest: string[] = [];
+  const clearLatestPin: string[] = [];
+  let noPull = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === "--no-pull") {
+      noPull = true;
+      continue;
+    }
+    if (arg === "--pkg" || arg.startsWith("--pkg=")) {
+      const taken = takeCliValue(argv, i, arg, "--pkg");
+      pkg.push(taken.value);
+      i = taken.nextIndex;
+      continue;
+    }
+    if (arg === "--set-latest" || arg.startsWith("--set-latest=")) {
+      const taken = takeCliValue(argv, i, arg, "--set-latest");
+      setLatest.push(taken.value);
+      i = taken.nextIndex;
+      continue;
+    }
+    if (arg === "--clear-latest-pin" || arg.startsWith("--clear-latest-pin=")) {
+      const taken = takeCliValue(argv, i, arg, "--clear-latest-pin");
+      clearLatestPin.push(taken.value);
+      i = taken.nextIndex;
+      continue;
+    }
+    throw new Error(`unknown CLI argument: ${JSON.stringify(arg)}`);
+  }
+  return { pkg, setLatest, clearLatestPin, noPull };
+}
+
 async function main(): Promise<void> {
   currentLogLevel = normalizeLogLevel(envGet("LOG_LEVEL"), envGet("RUNNER_DEBUG"));
   logVerbose(`LOG_LEVEL=${currentLogLevel} RUNNER_DEBUG=${envGet("RUNNER_DEBUG") ?? ""} TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))}`);
   logTrace(`FORCE_REFRESH=${envGet("FORCE_REFRESH") ?? ""} FORCE_RESIGN=${envGet("FORCE_RESIGN") ?? ""} REQUIRE_FEED_SIG=${envGet("REQUIRE_FEED_SIG") ?? ""} ALLOW_UNSIGNED_FEED=${envGet("ALLOW_UNSIGNED_FEED") ?? ""} ALLOW_UNVERIFIED_HTTPS_FALLBACK=${envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") ?? ""}`);
   const vgetBin = envGet("VGET_BIN") || "vget";
   const feedBaseUrl = envGet("FEED_BASE_URL") || DEFAULT_FEED_BASE_URL;
-  const filter = (envGet("PKG_FILTER") || "").trim();
   const token = envGet("GITHUB_TOKEN") || undefined;
   const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const cli = parseCliArgs(process.argv.slice(2));
 
   const apiResolvers: Readonly<Record<string, (ts: string) => Promise<UpstreamManifestData>>> = {
     go: resolveGo,
@@ -959,41 +987,113 @@ async function main(): Promise<void> {
     dotnet: resolveDotnet,
   };
 
-  const allIds = [
+  const allIds = Array.from(new Set([
     ...Object.keys(apiResolvers),
     ...GITHUB_PACKAGES.map((p) => p.id),
-  ];
+  ]));
 
-  if (filter && !allIds.includes(filter)) {
-    throw new Error(`unknown PKG_FILTER ${JSON.stringify(filter)}`);
+  const filterRaw = cli.pkg.length > 0 ? cli.pkg : (envGet("PKG_FILTER") ?? "");
+  const filterIds = new Set(parsePackageFilterList(filterRaw, allIds));
+  const setLatestRaw = cli.setLatest.length > 0 ? cli.setLatest : (envGet("SET_LATEST") ?? "");
+  const setLatestSpecs = parseSetLatestSpecs(setLatestRaw, allIds);
+  const clearLatestRaw = cli.clearLatestPin.length > 0 ? cli.clearLatestPin : (envGet("CLEAR_LATEST_PIN") ?? "");
+  const clearLatestIds = parsePackageFilterList(clearLatestRaw, allIds);
+  const noPull =
+    cli.noPull ||
+    envGet("NO_PULL") === "true" ||
+    envGet("NO_PULL") === "1";
+
+  const pinByPackage = new Map<string, string>();
+  for (const spec of setLatestSpecs) {
+    if (clearLatestIds.includes(spec.id)) {
+      throw new Error(`cannot both set and clear latest pin for ${spec.id}`);
+    }
+    pinByPackage.set(spec.id, spec.version);
   }
 
-  const updated: string[] = [];
-  for (const [id, resolver] of Object.entries(apiResolvers)) {
-    if (filter && filter !== id) continue;
-    logVerbose(`resolving ${id}`);
-    const data = await resolver(nowIso);
-    logTrace(`${id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
-    const changed = await writeUpstreamIfChanged(id, data);
-    console.log(`${id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
-    if (changed) updated.push(id);
+  logVerbose(
+    `pkg_filter=${Array.from(filterIds).join(",") || "(all)"} set_latest=${setLatestSpecs.map((s) => `${s.id}=${s.version}`).join(",") || "(none)"} clear_latest_pin=${clearLatestIds.join(",") || "(none)"} no_pull=${noPull}`,
+  );
+
+  const working = new Map<string, PackageReleasesData>();
+  const changedIds = new Set<string>();
+
+  const recordResolved = async (id: string, data: UpstreamManifestData): Promise<void> => {
+    const existing = await readExistingReleases(id);
+    const base: PackageReleasesData = existing ?? { latest: data.version, versions: {} };
+    const incoming: IncomingRelease = {
+      version: data.version,
+      tag: data.tag,
+      releasedAt: data.updatedAt,
+      sources: data.sources,
+    };
+    const merged = mergeReleaseHistory(base, incoming, {
+      forceRefresh: envGet("FORCE_REFRESH") === "true",
+    });
+    working.set(id, merged.data);
+    if (merged.changed) changedIds.add(id);
+    console.log(
+      `${id}: ${data.version} (${Object.keys(data.sources).length} targets)${merged.changed ? " [updated]" : " [unchanged]"}`,
+    );
+  };
+
+  if (!noPull) {
+    for (const [id, resolver] of Object.entries(apiResolvers)) {
+      if (filterIds.size > 0 && !filterIds.has(id)) continue;
+      logVerbose(`resolving ${id}`);
+      const data = await resolver(nowIso);
+      logTrace(`${id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
+      await recordResolved(id, data);
+    }
+
+    for (const spec of GITHUB_PACKAGES) {
+      if (filterIds.size > 0 && !filterIds.has(spec.id)) continue;
+      logVerbose(`resolving ${spec.id} (${spec.repo}, checksum=${spec.checksum.kind})`);
+      const data = await resolveGithubPackage(spec, token, nowIso);
+      logTrace(`${spec.id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
+      await recordResolved(spec.id, data);
+    }
+  } else {
+    logVerbose("NO_PULL enabled: skipping upstream network fetches");
   }
 
-  for (const spec of GITHUB_PACKAGES) {
-    if (filter && filter !== spec.id) continue;
-    logVerbose(`resolving ${spec.id} (${spec.repo}, checksum=${spec.checksum.kind})`);
-    const data = await resolveGithubPackage(spec, token, nowIso);
-    logTrace(`${spec.id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
-    const changed = await writeUpstreamIfChanged(spec.id, data);
-    console.log(`${spec.id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
-    if (changed) updated.push(spec.id);
+  for (const [id, version] of pinByPackage) {
+    const existing = working.get(id) ?? (await readExistingReleases(id));
+    if (!existing) throw new Error(`cannot pin latest for ${id}: packages/${id}/versions.ts is missing`);
+    const pinned = applyLatestPin(existing, version);
+    working.set(id, pinned.data);
+    if (pinned.changed) {
+      changedIds.add(id);
+      console.log(`${id}: latest pinned to ${version} [updated]`);
+    } else {
+      console.log(`${id}: latest already pinned to ${version} [unchanged]`);
+    }
+  }
+
+  for (const id of clearLatestIds) {
+    const existing = working.get(id) ?? (await readExistingReleases(id));
+    if (!existing) throw new Error(`cannot clear latest pin for ${id}: packages/${id}/versions.ts is missing`);
+    const cleared = clearLatestPin(existing);
+    working.set(id, cleared.data);
+    if (cleared.changed) {
+      changedIds.add(id);
+      console.log(`${id}: latest pin cleared (latest ${cleared.data.latest}) [updated]`);
+    } else {
+      console.log(`${id}: latest pin already cleared (latest ${cleared.data.latest}) [unchanged]`);
+    }
+  }
+
+  for (const id of changedIds) {
+    const data = working.get(id);
+    if (!data) throw new Error(`internal error: missing merged release data for ${id}`);
+    await writeFileAtomic(`packages/${id}/versions.ts`, renderVersionsTs(data), { mode: 0o644 });
   }
 
   const validated = await validateAllPackages(vgetBin);
   console.log(`validated ${validated.length} packages`);
 
   await indexAndSignFeed(vgetBin, feedBaseUrl);
-  console.log(`feed indexed and verified (${updated.length} upstream files changed)`);
+  console.log(`feed indexed and verified (${changedIds.size} version files changed)`);
 }
 
 main().catch((err) => {

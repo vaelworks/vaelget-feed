@@ -1,0 +1,33 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "fd",
+    name: "fd",
+    description: "Simple, fast, and user-friendly alternative to find",
+    homepage: "https://github.com/sharkdp/fd",
+    license: "MIT OR Apache-2.0",
+    tags: ["search", "find", "files", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "sharkdp/fd", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "fd.exe" : "fd"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "fd", os: [OS.LINUX, OS.MACOS] },
+      { src: "fd.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

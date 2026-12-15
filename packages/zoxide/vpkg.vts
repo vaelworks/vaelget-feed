@@ -1,0 +1,33 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "zoxide",
+    name: "zoxide",
+    description: "Smarter cd command for your terminal",
+    homepage: "https://github.com/ajeetdsouza/zoxide",
+    license: "MIT",
+    tags: ["shell", "navigation", "cd", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "ajeetdsouza/zoxide", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 0,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "zoxide.exe" : "zoxide"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "zoxide", os: [OS.LINUX, OS.MACOS] },
+      { src: "zoxide.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

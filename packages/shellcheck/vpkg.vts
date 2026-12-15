@@ -1,0 +1,33 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "shellcheck",
+    name: "ShellCheck",
+    description: "Static analysis tool for shell scripts",
+    homepage: "https://www.shellcheck.net/",
+    license: "GPL-3.0-or-later",
+    tags: ["shell", "lint", "bash", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "koalaman/shellcheck", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.xz"),
+        stripComponents: (t) => (t.os === OS.WINDOWS ? 0 : 1),
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "shellcheck.exe" : "shellcheck"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "shellcheck", os: [OS.LINUX, OS.MACOS] },
+      { src: "shellcheck.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

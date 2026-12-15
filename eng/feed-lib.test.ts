@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { tmpdir as osTmpdir } from "node:os";
 
 import {
+  applyLatestPin,
   assertHttpsUrl,
+  clearLatestPin,
   compareSemver,
   decideFeedSigning,
+  mergeReleaseHistory,
   normalizeLogLevel,
   normalizeSemver,
   parseDotnetReleasesIndexJson,
@@ -14,6 +17,8 @@ import {
   parseGithubDigestStrict,
   parseGoReleasesJson,
   parseNodeIndexJson,
+  parsePackageFilterList,
+  parseSetLatestSpecs,
   parseSha512Sums,
   parseShasums256,
   parseSingleDigest,
@@ -21,8 +26,12 @@ import {
   parseYqChecksums,
   parseZigIndexJson,
   renderUpstreamTs,
+  renderVersionsTs,
   resolveTmpRoot,
   selectChecksumProvenance,
+  sortTargetKeys,
+  type PackageReleasesData,
+  type ReleaseRecord,
 } from "./feed-lib.ts";
 
 // Unit tests below are the permitted critical parser/checksum unit-test case:
@@ -45,6 +54,36 @@ test("compareSemver: orders core and prerelease versions", () => {
   assert.equal(compareSemver("2.14.2", "2.14.2"), 0);
 });
 
+test("compareSemver: full SemVer 2.0.0 prerelease identifier precedence", () => {
+  assert.ok(compareSemver("1.0.0-2", "1.0.0-10") < 0);
+  assert.ok(compareSemver("1.0.0-1", "1.0.0-alpha") < 0);
+  assert.ok(compareSemver("1.0.0-alpha", "1.0.0-alpha.1") < 0);
+  assert.ok(compareSemver("1.0.0-alpha.1", "1.0.0-alpha.beta") < 0);
+  assert.ok(compareSemver("1.0.0-beta", "1.0.0-beta.2") < 0);
+  assert.ok(compareSemver("1.0.0-rc.2", "1.0.0-rc.10") < 0);
+  assert.ok(compareSemver("1.0.0-9007199254740993", "1.0.0-9007199254740992") > 0);
+  assert.equal(compareSemver("1.0.0-alpha.1", "1.0.0-alpha.1"), 0);
+});
+
+test("highestSemver selects numeric prerelease rc.10 over rc.2", () => {
+  const versions: Record<string, ReleaseRecord> = {
+    "1.0.0-rc.2": {
+      tag: "v1.0.0-rc.2",
+      releasedAt: "2026-01-01T00:00:00Z",
+      sources: { "linux-x86_64": SOURCE_A },
+    },
+    "1.0.0-rc.10": {
+      tag: "v1.0.0-rc.10",
+      releasedAt: "2026-01-02T00:00:00Z",
+      sources: { "linux-x86_64": SOURCE_A },
+    },
+  };
+  const cleared = clearLatestPin(
+    releaseData({ latest: "1.0.0-rc.2", latestPin: "1.0.0-rc.2", versions }),
+  );
+  assert.equal(cleared.data.latest, "1.0.0-rc.10");
+});
+
 test("parseShasums256 and parseSha512Sums: parse standard checksum manifests", () => {
   const shaA = "a".repeat(64);
   const shaB = "b".repeat(64);
@@ -57,6 +96,74 @@ test("parseShasums256 and parseSha512Sums: parse standard checksum manifests", (
   const sha512 = "c".repeat(128);
   const parsed512 = parseSha512Sums(`${sha512}  caddy_2.11.9_linux_amd64.tar.gz\n`);
   assert.equal(parsed512["caddy_2.11.9_linux_amd64.tar.gz"], sha512);
+});
+
+test("parseShasums and parseYqChecksums: prototype-free records preserve own __proto__ keys", () => {
+  const sha = "a".repeat(64);
+  const parsed = parseShasums256(`${sha}  __proto__\n`);
+  assert.equal(Object.getPrototypeOf(parsed), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed, "__proto__"), true);
+  assert.equal(parsed["__proto__"], sha);
+  assert.equal(parsed["toString"], undefined);
+
+  const cols = Array.from({ length: 19 }, (_, idx) => (idx === 18 ? sha : "col"));
+  cols[0] = "__proto__";
+  const yq = parseYqChecksums(`${cols.join(" ")}\n`);
+  assert.equal(Object.getPrototypeOf(yq), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(yq, "__proto__"), true);
+  assert.equal(yq["__proto__"], sha);
+  assert.equal(yq["constructor"], undefined);
+  assert.equal(Object.getPrototypeOf({}), Object.prototype);
+});
+
+test("prototype-safe records: JSON-parsed own __proto__ keys preserved without pollution", () => {
+  const sha = "f".repeat(64);
+  const sources = JSON.parse(
+    `{"__proto__":{"asset":"evil.tar.gz","sha256":"${sha}","provenance":"upstream-sha256-file"}}`,
+  ) as Record<string, { asset: string; sha256: string; provenance: "upstream-sha256-file" }>;
+  const existing = releaseData({
+    versions: {
+      "1.0.0": {
+        tag: "v1.0.0",
+        releasedAt: "2026-01-01T00:00:00Z",
+        sources,
+      },
+    },
+  });
+  const merged = mergeReleaseHistory(existing, {
+    version: "1.0.0",
+    tag: "v1.0.0",
+    releasedAt: "2099-12-31T23:59:59Z",
+    sources,
+  });
+  const outSources = merged.data.versions["1.0.0"]!.sources;
+  assert.equal(Object.getPrototypeOf(outSources), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(outSources, "__proto__"), true);
+  assert.equal(outSources["__proto__"]!.asset, "evil.tar.gz");
+
+  const versions = JSON.parse(
+    '{"__proto__":{"tag":"v0.0.0","releasedAt":"2026-01-01T00:00:00Z","sources":{}}}',
+  ) as Record<string, ReleaseRecord>;
+  const cleared = clearLatestPin({ latest: "0.0.0", versions });
+  assert.equal(Object.getPrototypeOf(cleared.data.versions), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleared.data.versions, "__proto__"), true);
+  assert.equal(cleared.data.versions["__proto__"]!.tag, "v0.0.0");
+
+  // An inherited Object.prototype key must not be treated as an existing release.
+  const mergedInherited = mergeReleaseHistory(releaseData(), {
+    version: "toString",
+    tag: "v-inherited",
+    releasedAt: "2026-01-01T00:00:00Z",
+    sources: { "linux-x86_64": SOURCE_A },
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(mergedInherited.data.versions, "toString"), true);
+  assert.equal(mergedInherited.data.versions["toString"]!.tag, "v-inherited");
+
+  assert.equal(Object.getPrototypeOf({}), Object.prototype);
+  const proto = Object.prototype as Record<string, unknown>;
+  assert.equal(proto["asset"], undefined);
+  assert.equal(proto["tag"], undefined);
+  assert.equal(proto["sha256"], undefined);
 });
 
 test("parseSingleDigest and parseGithubDigest: handle raw hex, named files, Get-FileHash, and sha256 prefix", () => {
@@ -353,4 +460,262 @@ test("renderUpstreamTs: emits deterministic sorted upstream module", () => {
   assert.ok(rendered.indexOf('"linux-x86_64"') < rendered.indexOf('"windows-x86_64"'));
   assert.ok(rendered.includes("export const UPSTREAM = {"));
   assert.ok(rendered.includes("} as const;"));
+});
+
+
+const SOURCE_A = {
+  asset: "tool-linux.tar.gz",
+  sha256: "a".repeat(64),
+  provenance: "github-asset-digest-verified" as const,
+};
+const SOURCE_B = {
+  asset: "tool-win.zip",
+  sha256: "b".repeat(64),
+  provenance: "upstream-sha256-file" as const,
+};
+
+function releaseData(overrides: Partial<PackageReleasesData> = {}): PackageReleasesData {
+  return {
+    latest: "1.0.0",
+    versions: {
+      "1.0.0": {
+        tag: "v1.0.0",
+        releasedAt: "2026-01-01T00:00:00Z",
+        sources: { "linux-x86_64": SOURCE_A },
+      },
+    },
+    ...overrides,
+  };
+}
+
+test("sortTargetKeys: canonical target order then lexicographic extras", () => {
+  const input = [
+    "windows-aarch64",
+    "extra-z",
+    "linux-aarch64-musl",
+    "macos-x86_64",
+    "linux-x86_64",
+    "linux-aarch64",
+    "windows-x86_64",
+    "linux-x86_64-musl",
+    "macos-aarch64",
+    "linux-aarch64-gnu",
+    "linux-x86_64-gnu",
+    "extra-a",
+    "linux-x86_64",
+  ];
+  assert.deepEqual(sortTargetKeys(input), [
+    "linux-x86_64-gnu",
+    "linux-x86_64-musl",
+    "linux-x86_64",
+    "linux-aarch64-gnu",
+    "linux-aarch64-musl",
+    "linux-aarch64",
+    "macos-x86_64",
+    "macos-aarch64",
+    "windows-x86_64",
+    "windows-aarch64",
+    "extra-a",
+    "extra-z",
+  ]);
+});
+
+test("mergeReleaseHistory: append-only addition and ascending version order", () => {
+  const existing = releaseData();
+  const incoming = {
+    version: "2.0.0",
+    tag: "v2.0.0",
+    releasedAt: "2026-02-01T00:00:00Z",
+    sources: {
+      "windows-x86_64": SOURCE_B,
+      "linux-x86_64": { ...SOURCE_A, sha256: "c".repeat(64) },
+    },
+  };
+  const merged = mergeReleaseHistory(existing, incoming);
+  assert.equal(merged.changed, true);
+  assert.equal(merged.data.latest, "2.0.0");
+  assert.equal(merged.data.latestPin, undefined);
+  assert.deepEqual(Object.keys(merged.data.versions), ["1.0.0", "2.0.0"]);
+  assert.deepEqual(Object.keys(merged.data.versions["2.0.0"]!.sources), [
+    "linux-x86_64",
+    "windows-x86_64",
+  ]);
+  assert.equal(merged.data.versions["1.0.0"]!.releasedAt, "2026-01-01T00:00:00Z");
+  assert.equal(merged.data.versions["2.0.0"]!.releasedAt, "2026-02-01T00:00:00Z");
+});
+
+test("mergeReleaseHistory: identical version preserves releasedAt and reports unchanged", () => {
+  const existing = releaseData();
+  const same = mergeReleaseHistory(existing, {
+    version: "1.0.0",
+    tag: "v1.0.0",
+    releasedAt: "2099-12-31T23:59:59Z",
+    sources: { "linux-x86_64": SOURCE_A },
+  });
+  assert.equal(same.changed, false);
+  assert.equal(same.data.versions["1.0.0"]!.releasedAt, "2026-01-01T00:00:00Z");
+
+  const staleLatest = releaseData({ latest: "0.9.0" });
+  const fixed = mergeReleaseHistory(staleLatest, {
+    version: "1.0.0",
+    tag: "v1.0.0",
+    releasedAt: "2099-12-31T23:59:59Z",
+    sources: { "linux-x86_64": SOURCE_A },
+  });
+  assert.equal(fixed.changed, true);
+  assert.equal(fixed.data.latest, "1.0.0");
+  assert.equal(fixed.data.versions["1.0.0"]!.releasedAt, "2026-01-01T00:00:00Z");
+});
+
+test("mergeReleaseHistory: fails closed on conflicting existing version unless forceRefresh", () => {
+  const existing = releaseData();
+  assert.throws(() =>
+    mergeReleaseHistory(existing, {
+      version: "1.0.0",
+      tag: "v1.0.0",
+      releasedAt: "2026-02-01T00:00:00Z",
+      sources: { "linux-x86_64": { ...SOURCE_A, sha256: "d".repeat(64) } },
+    }),
+  );
+  assert.throws(() =>
+    mergeReleaseHistory(existing, {
+      version: "1.0.0",
+      tag: "v1.0.1",
+      releasedAt: "2026-02-01T00:00:00Z",
+      sources: { "linux-x86_64": SOURCE_A },
+    }),
+  );
+  const forced = mergeReleaseHistory(
+    existing,
+    {
+      version: "1.0.0",
+      tag: "v1.0.1",
+      releasedAt: "2026-02-01T00:00:00Z",
+      sources: { "linux-x86_64": { ...SOURCE_A, sha256: "d".repeat(64) } },
+    },
+    { forceRefresh: true },
+  );
+  assert.equal(forced.changed, true);
+  assert.equal(forced.data.versions["1.0.0"]!.tag, "v1.0.1");
+  assert.equal(forced.data.versions["1.0.0"]!.releasedAt, "2026-02-01T00:00:00Z");
+});
+
+test("mergeReleaseHistory: honors latestPin and otherwise advances latest to highest SemVer", () => {
+  const twoVersions: Record<string, ReleaseRecord> = {
+    "1.0.0": {
+      tag: "v1.0.0",
+      releasedAt: "2026-01-01T00:00:00Z",
+      sources: { "linux-x86_64": SOURCE_A },
+    },
+    "2.0.0": {
+      tag: "v2.0.0",
+      releasedAt: "2026-02-01T00:00:00Z",
+      sources: { "linux-x86_64": SOURCE_A },
+    },
+  };
+  const pinned = releaseData({ latest: "1.0.0", latestPin: "1.0.0", versions: twoVersions });
+  const mergedPinned = mergeReleaseHistory(pinned, {
+    version: "3.0.0",
+    tag: "v3.0.0",
+    releasedAt: "2026-03-01T00:00:00Z",
+    sources: { "linux-x86_64": SOURCE_A },
+  });
+  assert.equal(mergedPinned.changed, true);
+  assert.equal(mergedPinned.data.latest, "1.0.0");
+  assert.equal(mergedPinned.data.latestPin, "1.0.0");
+
+  const unpinned = releaseData({ latest: "2.0.0", versions: twoVersions });
+  const mergedUnpinned = mergeReleaseHistory(unpinned, {
+    version: "3.0.0",
+    tag: "v3.0.0",
+    releasedAt: "2026-03-01T00:00:00Z",
+    sources: { "linux-x86_64": SOURCE_A },
+  });
+  assert.equal(mergedUnpinned.data.latest, "3.0.0");
+  assert.equal(mergedUnpinned.data.latestPin, undefined);
+});
+
+test("applyLatestPin and clearLatestPin: pin validation and idempotence", () => {
+  const versions: Record<string, ReleaseRecord> = {
+    "1.0.0": { tag: "v1.0.0", releasedAt: "2026-01-01T00:00:00Z", sources: { "linux-x86_64": SOURCE_A } },
+    "2.0.0": { tag: "v2.0.0", releasedAt: "2026-02-01T00:00:00Z", sources: { "linux-x86_64": SOURCE_A } },
+  };
+  const existing = releaseData({ latest: "2.0.0", versions });
+  assert.throws(() => applyLatestPin(existing, "9.9.9"));
+  const pinned = applyLatestPin(existing, "1.0.0");
+  assert.equal(pinned.changed, true);
+  assert.equal(pinned.data.latest, "1.0.0");
+  assert.equal(pinned.data.latestPin, "1.0.0");
+  const pinnedAgain = applyLatestPin(pinned.data, "1.0.0");
+  assert.equal(pinnedAgain.changed, false);
+
+  const cleared = clearLatestPin(pinned.data);
+  assert.equal(cleared.changed, true);
+  assert.equal(cleared.data.latest, "2.0.0");
+  assert.equal("latestPin" in cleared.data, false);
+  const clearedAgain = clearLatestPin(cleared.data);
+  assert.equal(clearedAgain.changed, false);
+});
+
+test("parsePackageFilterList and parseSetLatestSpecs: comma/repeated parsing and fail-closed validation", () => {
+  const ids = ["jq", "yq", "age"];
+  assert.deepEqual(parsePackageFilterList("", ids), []);
+  assert.deepEqual(parsePackageFilterList(undefined, ids), []);
+  assert.deepEqual(parsePackageFilterList("jq, yq, jq", ids), ["jq", "yq"]);
+  assert.deepEqual(parsePackageFilterList(["jq,age", "yq"], ids), ["jq", "age", "yq"]);
+  assert.throws(() => parsePackageFilterList("jq,nope", ids));
+
+  assert.deepEqual(parseSetLatestSpecs("jq=1.8.1,yq=2.0.0-rc.1", ids), [
+    { id: "jq", version: "1.8.1" },
+    { id: "yq", version: "2.0.0-rc.1" },
+  ]);
+  assert.deepEqual(parseSetLatestSpecs(["jq=1.8.1", "yq=2.0.0"], ids), [
+    { id: "jq", version: "1.8.1" },
+    { id: "yq", version: "2.0.0" },
+  ]);
+  assert.deepEqual(parseSetLatestSpecs("jq=1.8.2+build.1", ids), [
+    { id: "jq", version: "1.8.2+build.1" },
+  ]);
+  assert.deepEqual(parseSetLatestSpecs("", ids), []);
+  assert.throws(() => parseSetLatestSpecs("nope=1.0.0", ids));
+  assert.throws(() => parseSetLatestSpecs("jq", ids));
+  assert.throws(() => parseSetLatestSpecs("jq=", ids));
+  assert.throws(() => parseSetLatestSpecs("jq=1.8", ids));
+  assert.throws(() => parseSetLatestSpecs("jq=1.0.0,jq=2.0.0", ids));
+});
+
+test("renderVersionsTs: canonical version/source ordering and latestPin emission", () => {
+  const data: PackageReleasesData = {
+    latest: "1.0.0",
+    latestPin: "1.0.0",
+    versions: {
+      "2.0.0": {
+        tag: "v2.0.0",
+        releasedAt: "2026-02-01T00:00:00Z",
+        sources: { "windows-x86_64": SOURCE_B, "linux-x86_64": SOURCE_A },
+      },
+      "1.0.0": {
+        tag: "v1.0.0",
+        releasedAt: "2026-01-01T00:00:00Z",
+        sources: {
+          "linux-aarch64": { ...SOURCE_A, url: "https://example.invalid/linux-arm.tar.gz" },
+        },
+      },
+    },
+  };
+  const rendered = renderVersionsTs(data);
+  assert.ok(rendered.startsWith("// Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.\n"));
+  assert.ok(rendered.includes("export const RELEASES = {"));
+  assert.ok(rendered.includes("  latestPin: \"1.0.0\","));
+  assert.ok(rendered.includes("} as const;\n"));
+  const versionsPos = rendered.indexOf("  versions: {");
+  const v1Pos = rendered.indexOf('    "1.0.0": {');
+  const v2Pos = rendered.indexOf('    "2.0.0": {');
+  assert.ok(versionsPos < v1Pos && v1Pos < v2Pos);
+  const v2Block = rendered.slice(v2Pos);
+  assert.ok(v2Block.indexOf('"linux-x86_64"') < v2Block.indexOf('"windows-x86_64"'));
+  assert.ok(rendered.includes('url: "https://example.invalid/linux-arm.tar.gz"'));
+
+  const unpinned = renderVersionsTs({ ...data, latestPin: undefined });
+  assert.equal(unpinned.includes("latestPin:"), false);
 });

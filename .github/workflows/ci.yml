@@ -10,7 +10,7 @@ on:
       package:
         type: string
         default: ""
-        description: "Optional single package id to validate (empty validates all)"
+        description: "Optional package id(s), comma-separated, to validate (empty validates all)"
       test_filter:
         type: string
         default: ""
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: c3eb527ea53ba4e5adb9cdecd39a72b7c5803872
+          ref: bbb438cdd420ed85f214de863ff2684771044c90
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
@@ -117,10 +117,40 @@ jobs:
           echo "log_level=${LOG_LEVEL:-normal} effective_log_level=${effective_log_level} runner_debug=${RUNNER_DEBUG:-} package=${PKG_FILTER:-all}"
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
-          for manifest in packages/*/vpkg.ts; do
-            if [ -n "${PKG_FILTER:-}" ] && [ "$manifest" != "packages/${PKG_FILTER}/vpkg.ts" ]; then
-              continue
-            fi
+          manifests=()
+          if [ -n "${PKG_FILTER:-}" ]; then
+            rest="${PKG_FILTER},"
+            while [ -n "$rest" ]; do
+              pkg_id="${rest%%,*}"
+              rest="${rest#*,}"
+              pkg_id="${pkg_id//[[:space:]]/}"
+              if [ -z "$pkg_id" ]; then
+                echo "::error::empty package id entry in PKG_FILTER" >&2
+                exit 1
+              fi
+              if [[ ! "$pkg_id" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+                echo "::error::invalid package id in PKG_FILTER: ${pkg_id}" >&2
+                exit 1
+              fi
+              manifest="packages/${pkg_id}/vpkg.vts"
+              if [ ! -f "$manifest" ]; then
+                echo "::error::unknown package id in PKG_FILTER: ${pkg_id}" >&2
+                exit 1
+              fi
+              manifests+=("$manifest")
+            done
+          else
+            for manifest in packages/*/vpkg.vts; do
+              if [ -f "$manifest" ]; then
+                manifests+=("$manifest")
+              fi
+            done
+          fi
+          if [ "${#manifests[@]}" -eq 0 ]; then
+            echo "::error::no package manifests selected for validation" >&2
+            exit 1
+          fi
+          for manifest in "${manifests[@]}"; do
             "$vget_bin" validate "$manifest"
           done
           if [ -f vaelget-feed.pub ]; then

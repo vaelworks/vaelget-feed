@@ -32,6 +32,15 @@ export interface ParsedTargetRef {
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 const HEX_128_RE = /^[0-9a-f]{128}$/;
 
+/** Create a prototype-less dictionary safe for arbitrary external keys. */
+function emptyRecord<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
+function hasOwn(record: Readonly<Record<string, unknown>>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
 export function isValidSha256(value: string): boolean {
   return HEX_64_RE.test(value.trim().toLowerCase());
 }
@@ -268,7 +277,33 @@ export function compareSemver(a: string, b: string): number {
   if (pa.pre === null && pb.pre === null) return 0;
   if (pa.pre === null) return 1;
   if (pb.pre === null) return -1;
-  return pa.pre < pb.pre ? -1 : pa.pre > pb.pre ? 1 : 0;
+  const preA = pa.pre.split(".");
+  const preB = pb.pre.split(".");
+  const numericIdentifier = /^(0|[1-9]\d*)$/;
+  const length = Math.max(preA.length, preB.length);
+  for (let i = 0; i < length; i++) {
+    if (i >= preA.length) return -1;
+    if (i >= preB.length) return 1;
+    const idA = preA[i]!;
+    const idB = preB[i]!;
+    const aNumeric = numericIdentifier.test(idA);
+    const bNumeric = numericIdentifier.test(idB);
+    if (aNumeric && bNumeric) {
+      const numA = BigInt(idA);
+      const numB = BigInt(idB);
+      if (numA < numB) return -1;
+      if (numA > numB) return 1;
+    } else if (aNumeric) {
+      return -1;
+    } else if (bNumeric) {
+      return 1;
+    } else if (idA < idB) {
+      return -1;
+    } else if (idA > idB) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 function cleanAssetName(rawName: string): string {
@@ -281,7 +316,7 @@ function cleanAssetName(rawName: string): string {
 }
 
 export function parseShasums(text: string, hexLen: 64 | 128): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = emptyRecord<string>();
   const hexRe = hexLen === 64 ? HEX_64_RE : HEX_128_RE;
   for (const rawLine of text.replace(/\r\n?/g, "\n").split("\n")) {
     const line = rawLine.trim();
@@ -344,7 +379,7 @@ export function parseYqChecksums(
     sha256Col = idx + 1;
   }
 
-  const out: Record<string, string> = {};
+  const out = emptyRecord<string>();
   for (const rawLine of checksumsText.replace(/\r\n?/g, "\n").split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
@@ -394,16 +429,16 @@ export function parseGoReleasesJson(rawJson: string): {
   if (!stable) throw new Error("no stable Go release found in go.dev/dl/?mode=json");
 
   const version = normalizeSemver(stable.version, ["go"]);
-  const mapTarget: Record<string, string> = {
+  const mapTarget = Object.assign(emptyRecord<string>(), {
     "linux:amd64": "linux-x86_64",
     "linux:arm64": "linux-aarch64",
     "darwin:amd64": "macos-x86_64",
     "darwin:arm64": "macos-aarch64",
     "windows:amd64": "windows-x86_64",
     "windows:arm64": "windows-aarch64",
-  };
+  });
 
-  const targets: Record<string, ParsedTargetRef> = {};
+  const targets = emptyRecord<ParsedTargetRef>();
   for (const file of stable.files) {
     if (file.kind !== "archive") continue;
     const key = mapTarget[`${file.os}:${file.arch}`];
@@ -469,16 +504,16 @@ export function parseZigIndexJson(rawJson: string): {
   if (!latest) throw new Error("no stable Zig release found in ziglang.org/download/index.json");
 
   const entry = index[latest.key]!;
-  const targetMap: Record<string, string> = {
+  const targetMap = Object.assign(emptyRecord<string>(), {
     "x86_64-linux": "linux-x86_64",
     "aarch64-linux": "linux-aarch64",
     "x86_64-macos": "macos-x86_64",
     "aarch64-macos": "macos-aarch64",
     "x86_64-windows": "windows-x86_64",
     "aarch64-windows": "windows-aarch64",
-  };
+  });
 
-  const targets: Record<string, ParsedTargetRef> = {};
+  const targets = emptyRecord<ParsedTargetRef>();
   for (const [zigKey, canonKey] of Object.entries(targetMap)) {
     const art = entry[zigKey];
     if (!art?.tarball || !art.shasum) continue;
@@ -517,14 +552,14 @@ export function parseTemurinAssetsJson(rawJson: string): {
   const jdks = items.filter((item) => item.binary?.image_type === "jdk");
   if (!jdks.length) throw new Error("no JDK assets found in Adoptium API response");
 
-  const mapTarget: Record<string, string> = {
+  const mapTarget = Object.assign(emptyRecord<string>(), {
     "linux:x64": "linux-x86_64",
     "linux:aarch64": "linux-aarch64",
     "mac:x64": "macos-x86_64",
     "mac:aarch64": "macos-aarch64",
     "windows:x64": "windows-x86_64",
     "windows:aarch64": "windows-aarch64",
-  };
+  });
 
   const anchor = jdks.find((i) => i.binary.os === "linux" && i.binary.architecture === "x64") ?? jdks[0]!;
   const version = normalizeSemver(anchor.version.semver, []);
@@ -533,7 +568,7 @@ export function parseTemurinAssetsJson(rawJson: string): {
   // release_name) is omitted rather than mixed under the anchor version.
   const aligned = jdks.filter((item) => item.release_name === tag);
 
-  const targets: Record<string, ParsedTargetRef> = {};
+  const targets = emptyRecord<ParsedTargetRef>();
   for (const item of aligned) {
     const canonKey = mapTarget[`${item.binary.os}:${item.binary.architecture}`];
     if (!canonKey) continue;
@@ -596,7 +631,7 @@ export function parseDotnetReleasesJson(rawJson: string): {
     throw new Error(`SDK ${latestSdk} files not found in dotnet releases.json`);
   }
 
-  const ridMap: Record<string, { target: string; ext: string }> = {
+  const ridMap = Object.assign(emptyRecord<{ target: string; ext: string }>(), {
     "linux-x64": { target: "linux-x86_64-gnu", ext: ".tar.gz" },
     "linux-musl-x64": { target: "linux-x86_64-musl", ext: ".tar.gz" },
     "linux-arm64": { target: "linux-aarch64-gnu", ext: ".tar.gz" },
@@ -605,9 +640,9 @@ export function parseDotnetReleasesJson(rawJson: string): {
     "osx-arm64": { target: "macos-aarch64", ext: ".tar.gz" },
     "win-x64": { target: "windows-x86_64", ext: ".zip" },
     "win-arm64": { target: "windows-aarch64", ext: ".zip" },
-  };
+  });
 
-  const targets: Record<string, ParsedTargetRef> = {};
+  const targets = emptyRecord<ParsedTargetRef>();
   for (const file of sdk.files) {
     if (!file.rid) continue;
     const mapping = ridMap[file.rid];
@@ -641,6 +676,355 @@ export function renderUpstreamTs(data: UpstreamManifestData): string {
     }
     lines.push(`      sha256: ${JSON.stringify(src.sha256)},`);
     lines.push(`      provenance: ${JSON.stringify(src.provenance)},`);
+    lines.push("    },");
+  }
+  lines.push("  },");
+  lines.push("} as const;");
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** One versioned release in `packages/<id>/versions.ts`. */
+export interface ReleaseRecord {
+  readonly tag: string;
+  readonly releasedAt: string;
+  readonly sources: Readonly<Record<string, UpstreamSourceEntry>>;
+}
+
+/** Incoming single release passed to `mergeReleaseHistory`. */
+export interface IncomingRelease extends ReleaseRecord {
+  readonly version: string;
+}
+
+/** Append-only release history stored in `packages/<id>/versions.ts`. */
+export interface PackageReleasesData {
+  readonly latest: string;
+  readonly latestPin?: string;
+  readonly versions: Readonly<Record<string, ReleaseRecord>>;
+}
+
+/** Explicit `id=version` pin request parsed from CLI/env input. */
+export interface SetLatestSpec {
+  readonly id: string;
+  readonly version: string;
+}
+
+const CANONICAL_TARGET_ORDER: readonly string[] = [
+  "linux-x86_64-gnu",
+  "linux-x86_64-musl",
+  "linux-x86_64",
+  "linux-aarch64-gnu",
+  "linux-aarch64-musl",
+  "linux-aarch64",
+  "macos-x86_64",
+  "macos-aarch64",
+  "windows-x86_64",
+  "windows-aarch64",
+];
+
+const CANONICAL_TARGET_RANK = new Map(CANONICAL_TARGET_ORDER.map((key, index) => [key, index]));
+
+/**
+ * Canonical target key order used by versions.ts and sourceMatrix: the common
+ * Linux/macOS/Windows keys first in a fixed rank, then any other keys
+ * lexicographically.
+ */
+export function sortTargetKeys(keys: Iterable<string>): string[] {
+  const unique = Array.from(new Set(keys));
+  return unique.sort((a, b) => {
+    const rankA = CANONICAL_TARGET_RANK.get(a);
+    const rankB = CANONICAL_TARGET_RANK.get(b);
+    if (rankA !== undefined || rankB !== undefined) {
+      if (rankA === undefined) return 1;
+      if (rankB === undefined) return -1;
+      return rankA - rankB;
+    }
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
+function sortVersionsAscending(versions: Readonly<Record<string, ReleaseRecord>>): string[] {
+  return Object.keys(versions).sort((a, b) => {
+    const cmp = compareSemver(a, b);
+    if (cmp !== 0 && !Number.isNaN(cmp)) return cmp;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
+function canonicalSources(
+  sources: Readonly<Record<string, UpstreamSourceEntry>>,
+): Record<string, UpstreamSourceEntry> {
+  const out = emptyRecord<UpstreamSourceEntry>();
+  for (const key of sortTargetKeys(Object.keys(sources))) {
+    const src = sources[key]!;
+    const entry: UpstreamSourceEntry = {
+      asset: src.asset,
+      ...(src.url !== undefined ? { url: src.url } : {}),
+      sha256: src.sha256,
+      provenance: src.provenance,
+    };
+    out[key] = entry;
+  }
+  return out;
+}
+
+function canonicalRelease(record: ReleaseRecord): ReleaseRecord {
+  return {
+    tag: record.tag,
+    releasedAt: record.releasedAt,
+    sources: canonicalSources(record.sources),
+  };
+}
+
+function canonicalVersions(
+  versions: Readonly<Record<string, ReleaseRecord>>,
+): Record<string, ReleaseRecord> {
+  const out = emptyRecord<ReleaseRecord>();
+  for (const version of sortVersionsAscending(versions)) {
+    out[version] = canonicalRelease(versions[version]!);
+  }
+  return out;
+}
+
+function sameSources(
+  a: Readonly<Record<string, UpstreamSourceEntry>>,
+  b: Readonly<Record<string, UpstreamSourceEntry>>,
+): boolean {
+  const keysA = sortTargetKeys(Object.keys(a));
+  const keysB = sortTargetKeys(Object.keys(b));
+  if (keysA.length !== keysB.length) return false;
+  for (let i = 0; i < keysA.length; i++) {
+    const key = keysA[i]!;
+    if (key !== keysB[i]) return false;
+    const sa = a[key]!;
+    const sb = b[key]!;
+    if (
+      sa.asset !== sb.asset ||
+      sa.url !== sb.url ||
+      sa.sha256 !== sb.sha256 ||
+      sa.provenance !== sb.provenance
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function highestSemver(versions: Readonly<Record<string, ReleaseRecord>>): string {
+  const ordered = sortVersionsAscending(versions);
+  const highest = ordered[ordered.length - 1];
+  if (highest === undefined) throw new Error("cannot determine latest: release history is empty");
+  return highest;
+}
+
+/**
+ * Append-only release history merge.
+ * Preserves every previously tracked version, fails closed on a conflicting
+ * re-definition of an existing version unless `forceRefresh` is true, keeps an
+ * existing `releasedAt` when the version's tag and sources are identical, and
+ * honors an explicit `latestPin` when it points at a tracked version.
+ */
+export function mergeReleaseHistory(
+  existing: PackageReleasesData,
+  incoming: IncomingRelease,
+  opts: { forceRefresh?: boolean } = {},
+): { data: PackageReleasesData; changed: boolean } {
+  if (!incoming.version || incoming.version.trim() === "") {
+    throw new Error("incoming release requires a non-empty version");
+  }
+  const versions = emptyRecord<ReleaseRecord>();
+  for (const [version, record] of Object.entries(existing.versions)) {
+    versions[version] = canonicalRelease(record);
+  }
+  const existingRecord = hasOwn(existing.versions, incoming.version)
+    ? existing.versions[incoming.version]
+    : undefined;
+  let changed = false;
+
+  if (existingRecord) {
+    const sameTagAndSources =
+      existingRecord.tag === incoming.tag && sameSources(existingRecord.sources, incoming.sources);
+    if (!sameTagAndSources) {
+      if (opts.forceRefresh !== true) {
+        throw new Error(
+          `release history conflict for ${incoming.version}: tag or sources differ (set forceRefresh to overwrite)`,
+        );
+      }
+      versions[incoming.version] = canonicalRelease({
+        tag: incoming.tag,
+        releasedAt: incoming.releasedAt,
+        sources: incoming.sources,
+      });
+      changed = true;
+    } else {
+      // Identical release: preserve the original timestamp and do not churn.
+      versions[incoming.version] = canonicalRelease(existingRecord);
+    }
+  } else {
+    versions[incoming.version] = canonicalRelease({
+      tag: incoming.tag,
+      releasedAt: incoming.releasedAt,
+      sources: incoming.sources,
+    });
+    changed = true;
+  }
+
+  const pinned =
+    existing.latestPin !== undefined && hasOwn(versions, existing.latestPin)
+      ? existing.latestPin
+      : undefined;
+  const latest = pinned ?? highestSemver(versions);
+  const next: PackageReleasesData = {
+    latest,
+    ...(pinned !== undefined ? { latestPin: pinned } : {}),
+    versions: canonicalVersions(versions),
+  };
+  if (existing.latest !== latest) changed = true;
+  if ((existing.latestPin ?? undefined) !== pinned) changed = true;
+  return { data: next, changed };
+}
+
+/**
+ * Pin `latest` to an already-tracked version. Fails closed when the version is
+ * absent from the append-only history.
+ */
+export function applyLatestPin(
+  existing: PackageReleasesData,
+  version: string,
+): { data: PackageReleasesData; changed: boolean } {
+  if (!hasOwn(existing.versions, version)) {
+    throw new Error(`cannot pin latest to untracked version ${JSON.stringify(version)}`);
+  }
+  const changed = existing.latest !== version || existing.latestPin !== version;
+  return {
+    data: {
+      latest: version,
+      latestPin: version,
+      versions: canonicalVersions(existing.versions),
+    },
+    changed,
+  };
+}
+
+/** Clear any explicit latest pin so `latest` returns to the highest tracked SemVer. */
+export function clearLatestPin(
+  existing: PackageReleasesData,
+): { data: PackageReleasesData; changed: boolean } {
+  const latest = highestSemver(existing.versions);
+  const changed = existing.latestPin !== undefined || existing.latest !== latest;
+  return {
+    data: {
+      latest,
+      versions: canonicalVersions(existing.versions),
+    },
+    changed,
+  };
+}
+
+/**
+ * Parse CLI/env package filter lists (comma-separated and/or repeated values),
+ * deduplicating IDs and failing closed on unknown package IDs.
+ */
+export function parsePackageFilterList(
+  raw: string | readonly string[] | null | undefined,
+  validIds: readonly string[],
+): string[] {
+  const valid = new Set(validIds);
+  const parts = raw === null || raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+  const result: string[] = [];
+  for (const part of parts) {
+    if (typeof part !== "string") {
+      throw new Error("package filter values must be strings");
+    }
+    for (const piece of part.split(",")) {
+      const id = piece.trim();
+      if (id === "") continue;
+      if (!valid.has(id)) {
+        throw new Error(`unknown package id in filter: ${JSON.stringify(id)}`);
+      }
+      if (!result.includes(id)) result.push(id);
+    }
+  }
+  return result;
+}
+
+const STRICT_SEMVER_RE =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/**
+ * Parse `id=version` latest pin specs from comma-separated and/or repeated
+ * values, validating package IDs and SemVer strings.
+ */
+export function parseSetLatestSpecs(
+  raw: string | readonly string[] | null | undefined,
+  validIds: readonly string[],
+): SetLatestSpec[] {
+  const valid = new Set(validIds);
+  const parts = raw === null || raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+  const specs: SetLatestSpec[] = [];
+  const byId = new Map<string, string>();
+  for (const part of parts) {
+    if (typeof part !== "string") {
+      throw new Error("SET_LATEST values must be strings");
+    }
+    for (const piece of part.split(",")) {
+      const token = piece.trim();
+      if (token === "") continue;
+      const eq = token.indexOf("=");
+      if (eq <= 0 || eq === token.length - 1) {
+        throw new Error(`invalid set-latest spec ${JSON.stringify(token)}: expected id=version`);
+      }
+      const id = token.slice(0, eq).trim();
+      const version = token.slice(eq + 1).trim();
+      if (!valid.has(id)) {
+        throw new Error(`unknown package id in set-latest spec: ${JSON.stringify(id)}`);
+      }
+      if (!version || !STRICT_SEMVER_RE.test(version)) {
+        throw new Error(`invalid SemVer in set-latest spec for ${id}: ${JSON.stringify(version)}`);
+      }
+      const previous = byId.get(id);
+      if (previous !== undefined) {
+        if (previous !== version) {
+          throw new Error(`conflicting set-latest versions for ${id}: ${previous} vs ${version}`);
+        }
+        continue;
+      }
+      byId.set(id, version);
+      specs.push({ id, version });
+    }
+  }
+  return specs;
+}
+
+/** Render canonical append-only `versions.ts` source text. */
+export function renderVersionsTs(data: PackageReleasesData): string {
+  const lines: string[] = [
+    "// Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.",
+    "export const RELEASES = {",
+    `  latest: ${JSON.stringify(data.latest)},`,
+  ];
+  if (data.latestPin !== undefined) {
+    lines.push(`  latestPin: ${JSON.stringify(data.latestPin)},`);
+  }
+  lines.push("  versions: {");
+  for (const version of sortVersionsAscending(data.versions)) {
+    const rel = data.versions[version]!;
+    lines.push(`    ${JSON.stringify(version)}: {`);
+    lines.push(`      tag: ${JSON.stringify(rel.tag)},`);
+    lines.push(`      releasedAt: ${JSON.stringify(rel.releasedAt)},`);
+    lines.push("      sources: {");
+    for (const key of sortTargetKeys(Object.keys(rel.sources))) {
+      const src = rel.sources[key]!;
+      lines.push(`        ${JSON.stringify(key)}: {`);
+      lines.push(`          asset: ${JSON.stringify(src.asset)},`);
+      if (src.url !== undefined) {
+        lines.push(`          url: ${JSON.stringify(src.url)},`);
+      }
+      lines.push(`          sha256: ${JSON.stringify(src.sha256)},`);
+      lines.push(`          provenance: ${JSON.stringify(src.provenance)},`);
+      lines.push("        },");
+    }
+    lines.push("      },");
     lines.push("    },");
   }
   lines.push("  },");

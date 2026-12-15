@@ -1,0 +1,33 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "ripgrep",
+    name: "ripgrep",
+    description: "Fast line-oriented recursive search tool",
+    homepage: "https://github.com/BurntSushi/ripgrep",
+    license: "MIT OR Unlicense",
+    tags: ["search", "grep", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "BurntSushi/ripgrep", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "rg.exe" : "rg"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "rg", os: [OS.LINUX, OS.MACOS] },
+      { src: "rg.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

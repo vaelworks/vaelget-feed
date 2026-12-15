@@ -1,0 +1,52 @@
+// Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
+export const RELEASES = {
+  latest: "0.13.15",
+  versions: {
+    "0.13.15": {
+      tag: "0.13.15",
+      releasedAt: "2026-12-15T17:43:40Z",
+      sources: {
+        "linux-x86_64-gnu": {
+          asset: "uv-x86_64-unknown-linux-gnu.tar.gz",
+          sha256: "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-x86_64-musl": {
+          asset: "uv-x86_64-unknown-linux-musl.tar.gz",
+          sha256: "9312d81a64fc84137f4dadcd7159dbe5d646abb5d1d409a7f3c5a3ba2f6eed3b",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-gnu": {
+          asset: "uv-aarch64-unknown-linux-gnu.tar.gz",
+          sha256: "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-musl": {
+          asset: "uv-aarch64-unknown-linux-musl.tar.gz",
+          sha256: "eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-x86_64": {
+          asset: "uv-x86_64-apple-darwin.tar.gz",
+          sha256: "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-aarch64": {
+          asset: "uv-aarch64-apple-darwin.tar.gz",
+          sha256: "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-x86_64": {
+          asset: "uv-x86_64-pc-windows-msvc.zip",
+          sha256: "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-aarch64": {
+          asset: "uv-aarch64-pc-windows-msvc.zip",
+          sha256: "3992b7145b046670430ef0b7797c6df30072f934c944cc3cd0ef67630eef2055",
+          provenance: "upstream-sha256-file",
+        },
+      },
+    },
+  },
+} as const;
