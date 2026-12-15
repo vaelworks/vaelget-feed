@@ -6,6 +6,18 @@ on:
       - "**"
   pull_request:
   workflow_dispatch:
+    inputs:
+      package:
+        type: string
+        default: ""
+        description: "Optional single package id to validate (empty validates all)"
+      log_level:
+        type: choice
+        default: normal
+        options:
+          - normal
+          - verbose
+          - trace
 
 permissions: {}
 
@@ -49,8 +61,13 @@ jobs:
         shell: bash
         env:
           TMPDIR: ${{ runner.temp }}
+          LOG_LEVEL: ${{ inputs.log_level }}
         run: |
           set -euo pipefail
+          echo "log_level=${LOG_LEVEL:-normal}"
+          if [ "${LOG_LEVEL:-normal}" != "normal" ]; then
+            echo "verbose/trace diagnostics requested via workflow_dispatch log_level=${LOG_LEVEL}"
+          fi
           vjs eng/check-action-pins.vts
           vjs test eng/feed-lib.test.ts
 
@@ -73,11 +90,17 @@ jobs:
         env:
           CARGO_INCREMENTAL: "0"
           CARGO_PROFILE_DEV_DEBUG: "0"
+          PKG_FILTER: ${{ inputs.package }}
+          LOG_LEVEL: ${{ inputs.log_level }}
         run: |
           set -euo pipefail
+          echo "log_level=${LOG_LEVEL:-normal} package=${PKG_FILTER:-all}"
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
           for manifest in packages/*/vpkg.ts; do
+            if [ -n "${PKG_FILTER:-}" ] && [ "$manifest" != "packages/${PKG_FILTER}/vpkg.ts" ]; then
+              continue
+            fi
             "$vget_bin" validate "$manifest"
           done
           if [ -f vaelget-feed.pub ] && [ -f feed/feed.json.sig ]; then

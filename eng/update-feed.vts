@@ -1,19 +1,22 @@
-import { createHash } from "vael:crypto";
+import { createHash, randomBytes } from "vael:crypto";
 import { get as envGet } from "vael:env";
 import { exec, whichSync } from "vael:exec";
 import { download, fetch } from "vael:fetch";
 import { chmod, open, readTextFile, rm, stat, writeFileAtomic } from "vael:fs";
 import { existsSync, readdirSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
 import {
+  assertHttpsUrl,
+  decideFeedSigning,
+  normalizeLogLevel,
   normalizeSemver,
   normalizeSha256,
   normalizeSha512,
   parseDotnetReleasesIndexJson,
   parseDotnetReleasesJson,
-  parseGithubDigest,
+  parseGithubDigestStrict,
   parseGoReleasesJson,
   parseNodeIndexJson,
   parseSha512Sums,
@@ -23,6 +26,9 @@ import {
   parseYqChecksums,
   parseZigIndexJson,
   renderUpstreamTs,
+  resolveTmpRoot,
+  selectChecksumProvenance,
+  type LogLevel,
   type Provenance,
   type UpstreamManifestData,
   type UpstreamSourceEntry,
@@ -430,10 +436,24 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
   },
 ];
 
-function assertHttpsUrl(url: string): void {
-  if (!url.startsWith("https://")) {
-    throw new Error(`refusing non-HTTPS URL: ${url}`);
-  }
+let currentLogLevel: LogLevel = "normal";
+
+function logVerbose(message: string): void {
+  if (currentLogLevel === "verbose" || currentLogLevel === "trace") console.log(`[verbose] ${message}`);
+}
+
+function logTrace(message: string): void {
+  if (currentLogLevel === "trace") console.log(`[trace] ${message}`);
+}
+
+function allowUnverifiedHttpsFallback(): boolean {
+  return envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") === "1";
+}
+
+/** Random temp path under TMPDIR (fallback /tmp) using crypto randomness. */
+function randomTempPath(prefix: string, suffix: string): string {
+  const hex = Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, "0")).join("");
+  return join(resolveTmpRoot(envGet("TMPDIR")), `${prefix}-${hex}${suffix}`);
 }
 
 async function fetchText(url: string, opts?: { bearerToken?: string; headers?: Record<string, string> }): Promise<string> {
@@ -489,8 +509,11 @@ async function fetchVerifiedSha256(
   opts: { expectedSha256?: string; expectedSha512?: string },
 ): Promise<{ sha256: string; provenance: Provenance }> {
   assertHttpsUrl(url);
-  const tmpBase = envGet("TMPDIR") || "/tmp";
-  const tmp = `${tmpBase}/vaelget-feed-probe-${Date.now()}-${Math.random().toString(16).slice(2)}.bin`;
+  if (!opts.expectedSha256 && !opts.expectedSha512 && !allowUnverifiedHttpsFallback()) {
+    throw new Error(`fail-closed checksum provenance for ${url}: no expected SHA-256/SHA-512 and ALLOW_UNVERIFIED_HTTPS_FALLBACK is not 1`);
+  }
+  const tmp = randomTempPath("vaelget-feed-probe", ".bin");
+  logTrace(`download probe ${url} -> ${tmp}`);
   try {
     const dl = await download(url, tmp, {
       expectedSha256: opts.expectedSha256,
@@ -641,76 +664,83 @@ async function resolveGithubPackage(
     if (!asset) {
       throw new Error(`${spec.id}: missing release asset ${assetName} for ${targetKey}`);
     }
-    const ghDigest = parseGithubDigest(asset.digest);
+    // Fail closed on malformed digest; null only when genuinely absent.
+    const ghDigest = parseGithubDigestStrict(asset.digest, `${spec.id} ${assetName}`);
+    const allowFallback = allowUnverifiedHttpsFallback();
+    logTrace(`${spec.id} ${assetName}: checksum strategy ${spec.checksum.kind}, githubDigest=${ghDigest ? "present" : "absent"}`);
 
     if (
       spec.checksum.kind === "shasums256" ||
       spec.checksum.kind === "yq-checksums" ||
       spec.checksum.kind === "per-asset-sha256"
     ) {
-      let sha256: string;
+      let upstreamSha256: string;
       if (spec.checksum.kind === "per-asset-sha256") {
         const sidecarName = `${assetName}${spec.checksum.suffix}`;
         const sidecar = byName.get(sidecarName);
         if (!sidecar) throw new Error(`${spec.id}: missing sidecar ${sidecarName}`);
-        sha256 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 64);
+        upstreamSha256 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 64);
       } else {
         const found = sha256Map?.[assetName];
         if (!found) throw new Error(`${spec.id}: ${assetName} missing from checksum file`);
-        sha256 = normalizeSha256(found, `${spec.id} ${assetName}`);
+        upstreamSha256 = normalizeSha256(found, `${spec.id} ${assetName}`);
       }
-      if (ghDigest && ghDigest !== sha256) {
-        throw new Error(
-          `${spec.id} ${assetName}: checksum mismatch between upstream file (${sha256}) and GitHub asset.digest (${ghDigest})`,
-        );
-      }
+      const decision = selectChecksumProvenance({
+        label: `${spec.id} ${assetName}`,
+        upstreamSha256,
+        githubDigest: asset.digest,
+        allowUnverifiedHttpsFallback: allowFallback,
+      });
+      logVerbose(`${spec.id} ${assetName}: provenance ${decision.provenance}`);
       sources[targetKey] = {
         asset: assetName,
-        sha256,
-        provenance: "upstream-sha256-file",
+        sha256: decision.sha256!,
+        provenance: decision.provenance,
       };
       continue;
     }
 
-    if (
-      spec.checksum.kind === "sha512-file" ||
-      spec.checksum.kind === "per-asset-sha512-optional-win"
-    ) {
-      let expected512: string | undefined;
-      if (spec.checksum.kind === "sha512-file") {
-        expected512 = sha512Map?.[assetName];
-        if (!expected512) throw new Error(`${spec.id}: ${assetName} missing from SHA-512 file`);
+    let expected512: string | undefined;
+    if (spec.checksum.kind === "sha512-file") {
+      expected512 = sha512Map?.[assetName];
+      if (!expected512) throw new Error(`${spec.id}: ${assetName} missing from SHA-512 file`);
+    } else if (spec.checksum.kind === "per-asset-sha512-optional-win") {
+      const sidecar = byName.get(`${assetName}${spec.checksum.suffix}`);
+      if (sidecar) {
+        expected512 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 128);
+      }
+    }
+
+    const decision = selectChecksumProvenance({
+      label: `${spec.id} ${assetName}`,
+      upstreamSha512: expected512 ?? null,
+      githubDigest: asset.digest,
+      allowUnverifiedHttpsFallback: allowFallback,
+    });
+    logVerbose(`${spec.id} ${assetName}: provenance ${decision.provenance}`);
+
+    if (decision.provenance === "upstream-sha512-verified-https-sha256") {
+      const reused = canReuseVerifiedEntry(existing, ver, tag, targetKey, assetName, undefined, decision.githubSha256);
+      if (reused && reused.provenance === "upstream-sha512-verified-https-sha256") {
+        sources[targetKey] = reused;
       } else {
-        const sidecar = byName.get(`${assetName}${spec.checksum.suffix}`);
-        if (sidecar) {
-          expected512 = parseSingleDigest(await fetchText(sidecar.browser_download_url), 128);
-        }
+        const verified = await fetchVerifiedSha256(asset.browser_download_url, {
+          expectedSha256: decision.githubSha256 ?? undefined,
+          expectedSha512: decision.sha512,
+        });
+        sources[targetKey] = {
+          asset: assetName,
+          sha256: verified.sha256,
+          provenance: verified.provenance,
+        };
       }
-
-      if (expected512) {
-        const reused = canReuseVerifiedEntry(existing, ver, tag, targetKey, assetName, undefined, ghDigest);
-        if (reused && reused.provenance === "upstream-sha512-verified-https-sha256") {
-          sources[targetKey] = reused;
-        } else {
-          const verified = await fetchVerifiedSha256(asset.browser_download_url, {
-            expectedSha256: ghDigest ?? undefined,
-            expectedSha512: expected512,
-          });
-          sources[targetKey] = {
-            asset: assetName,
-            sha256: verified.sha256,
-            provenance: verified.provenance,
-          };
-        }
-        continue;
-      }
+      continue;
     }
 
-    if (!ghDigest) {
-      console.warn(`warning: ${spec.id} ${assetName} lacks checksum file and GitHub asset.digest; using https-computed`);
-    }
     const reused = canReuseVerifiedEntry(existing, ver, tag, targetKey, assetName, undefined, ghDigest);
-    if (reused) {
+    if (reused && decision.provenance !== "https-computed") {
+      sources[targetKey] = reused;
+    } else if (reused && reused.provenance === "https-computed") {
       sources[targetKey] = reused;
     } else {
       const verified = await fetchVerifiedSha256(asset.browser_download_url, {
@@ -864,8 +894,23 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
     envGet("FORCE_RESIGN") === "true";
 
   const pem = envGet("VAELGET_FEED_SIGNING_KEY");
-  if (needsSign && pem) {
-    const keyPath = `/tmp/vaelget-feed-${Date.now()}.key`;
+  const hasPub = existsSync("./vaelget-feed.pub");
+  const hasSig = existsSync("./feed/feed.json.sig");
+  const decision = decideFeedSigning({
+    needsSign,
+    forceResign: envGet("FORCE_RESIGN") === "true",
+    requireFeedSig: envGet("REQUIRE_FEED_SIG") === "true",
+    hasSigningKey: Boolean(pem),
+    hasPubkey: hasPub,
+    hasSig,
+  });
+  logVerbose(
+    `signing decision: needsSign=${needsSign} shouldSign=${decision.shouldSign} shouldRequireSig=${decision.shouldRequireSig} hasPub=${hasPub} hasSig=${hasSig}`,
+  );
+  logTrace(`TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))} LOG_LEVEL=${currentLogLevel}`);
+
+  if (decision.shouldSign && pem) {
+    const keyPath = randomTempPath("vaelget-feed-signing", ".key");
     try {
       await writeFileAtomic(keyPath, pem, { mode: 0o600 });
       await chmod(keyPath, 0o600);
@@ -876,17 +921,16 @@ async function indexAndSignFeed(vgetBin: string, feedBaseUrl: string): Promise<v
   }
 
   const verifyArgs = [vgetBin, "registry", "verify", "./feed"];
-  const requireSig = envGet("REQUIRE_FEED_SIG") === "true";
-  const hasPub = existsSync("./vaelget-feed.pub");
-  const hasSig = existsSync("./feed/feed.json.sig");
-  if (requireSig || (hasPub && hasSig)) {
-    if (!hasPub) throw new Error("REQUIRE_FEED_SIG is true but ./vaelget-feed.pub is missing");
+  if (decision.verifyWithPubkey) {
     verifyArgs.push("--pubkey", "./vaelget-feed.pub", "--require-sig");
   }
   (await exec(verifyArgs)).validate();
 }
 
 async function main(): Promise<void> {
+  currentLogLevel = normalizeLogLevel(envGet("LOG_LEVEL"));
+  logVerbose(`LOG_LEVEL=${currentLogLevel} TMPDIR=${resolveTmpRoot(envGet("TMPDIR"))}`);
+  logTrace(`FORCE_REFRESH=${envGet("FORCE_REFRESH") ?? ""} FORCE_RESIGN=${envGet("FORCE_RESIGN") ?? ""} REQUIRE_FEED_SIG=${envGet("REQUIRE_FEED_SIG") ?? ""} ALLOW_UNVERIFIED_HTTPS_FALLBACK=${envGet("ALLOW_UNVERIFIED_HTTPS_FALLBACK") ?? ""}`);
   const vgetBin = envGet("VGET_BIN") || "vget";
   const feedBaseUrl = envGet("FEED_BASE_URL") || DEFAULT_FEED_BASE_URL;
   const filter = (envGet("PKG_FILTER") || "").trim();
@@ -913,7 +957,9 @@ async function main(): Promise<void> {
   const updated: string[] = [];
   for (const [id, resolver] of Object.entries(apiResolvers)) {
     if (filter && filter !== id) continue;
+    logVerbose(`resolving ${id}`);
     const data = await resolver(nowIso);
+    logTrace(`${id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
     const changed = await writeUpstreamIfChanged(id, data);
     console.log(`${id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
     if (changed) updated.push(id);
@@ -921,7 +967,9 @@ async function main(): Promise<void> {
 
   for (const spec of GITHUB_PACKAGES) {
     if (filter && filter !== spec.id) continue;
+    logVerbose(`resolving ${spec.id} (${spec.repo}, checksum=${spec.checksum.kind})`);
     const data = await resolveGithubPackage(spec, token, nowIso);
+    logTrace(`${spec.id}: resolved ${data.version} tag=${data.tag} targets=${Object.keys(data.sources).join(",")}`);
     const changed = await writeUpstreamIfChanged(spec.id, data);
     console.log(`${spec.id}: ${data.version} (${Object.keys(data.sources).length} targets)${changed ? " [updated]" : " [unchanged]"}`);
     if (changed) updated.push(spec.id);

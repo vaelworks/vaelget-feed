@@ -19,13 +19,15 @@ export default defineConfig({
     network: true,
     env: true,
   },
+  // Build conditionally: a platform lagging the anchor release is absent
+  // from UPSTREAM.sources (see parseTemurinAssetsJson) and must be omitted.
   sources: [
-    { os: OS.LINUX, arch: ARCH.X86_64, url: s["linux-x86_64"].url, sha256: s["linux-x86_64"].sha256, format: "tar.gz", stripComponents: 1, allowRelativeSymlinks: true, verifyBin: "bin/java" },
-    { os: OS.LINUX, arch: ARCH.AARCH64, url: s["linux-aarch64"].url, sha256: s["linux-aarch64"].sha256, format: "tar.gz", stripComponents: 1, allowRelativeSymlinks: true, verifyBin: "bin/java" },
-    { os: OS.MACOS, arch: ARCH.X86_64, url: s["macos-x86_64"].url, sha256: s["macos-x86_64"].sha256, format: "tar.gz", stripComponents: 3, verifyBin: "bin/java" },
-    { os: OS.MACOS, arch: ARCH.AARCH64, url: s["macos-aarch64"].url, sha256: s["macos-aarch64"].sha256, format: "tar.gz", stripComponents: 3, verifyBin: "bin/java" },
-    { os: OS.WINDOWS, arch: ARCH.X86_64, url: s["windows-x86_64"].url, sha256: s["windows-x86_64"].sha256, format: "zip", stripComponents: 1, verifyBin: "bin/java.exe" },
-    { os: OS.WINDOWS, arch: ARCH.AARCH64, url: s["windows-aarch64"].url, sha256: s["windows-aarch64"].sha256, format: "zip", stripComponents: 1, verifyBin: "bin/java.exe" },
+    ...("linux-x86_64" in s ? [{ os: OS.LINUX, arch: ARCH.X86_64, url: s["linux-x86_64"].url, sha256: s["linux-x86_64"].sha256, format: "tar.gz", stripComponents: 1, allowRelativeSymlinks: true, verifyBin: "bin/java" }] : []),
+    ...("linux-aarch64" in s ? [{ os: OS.LINUX, arch: ARCH.AARCH64, url: s["linux-aarch64"].url, sha256: s["linux-aarch64"].sha256, format: "tar.gz", stripComponents: 1, allowRelativeSymlinks: true, verifyBin: "bin/java" }] : []),
+    ...("macos-x86_64" in s ? [{ os: OS.MACOS, arch: ARCH.X86_64, url: s["macos-x86_64"].url, sha256: s["macos-x86_64"].sha256, format: "tar.gz", stripComponents: 3, verifyBin: "bin/java" }] : []),
+    ...("macos-aarch64" in s ? [{ os: OS.MACOS, arch: ARCH.AARCH64, url: s["macos-aarch64"].url, sha256: s["macos-aarch64"].sha256, format: "tar.gz", stripComponents: 3, verifyBin: "bin/java" }] : []),
+    ...("windows-x86_64" in s ? [{ os: OS.WINDOWS, arch: ARCH.X86_64, url: s["windows-x86_64"].url, sha256: s["windows-x86_64"].sha256, format: "zip", stripComponents: 1, verifyBin: "bin/java.exe" }] : []),
+    ...("windows-aarch64" in s ? [{ os: OS.WINDOWS, arch: ARCH.AARCH64, url: s["windows-aarch64"].url, sha256: s["windows-aarch64"].sha256, format: "zip", stripComponents: 1, verifyBin: "bin/java.exe" }] : []),
   ],
   install: {
     copyDirs: [

@@ -28,12 +28,6 @@ export const UPSTREAM = {
       sha256: "1b5eff1741bb83d32e2e19aade71452bb42e40f047c01d3e178d438304c9a26d",
       provenance: "upstream-json-sha256",
     },
-    "windows-aarch64": {
-      asset: "OpenJDK21U-jdk_aarch64_windows_hotspot_21.0.12.1_1.zip",
-      url: "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_windows_hotspot_21.0.12.1_1.zip",
-      sha256: "ccf2e51f527d542a70ba5794a600d3aac04b4e967950e227834c7566cb1bec7b",
-      provenance: "upstream-json-sha256",
-    },
     "windows-x86_64": {
       asset: "OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
       url: "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",

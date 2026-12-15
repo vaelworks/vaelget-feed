@@ -62,6 +62,141 @@ export function parseGithubDigest(digest: string | null | undefined): string | n
   return HEX_64_RE.test(hex) ? hex : null;
 }
 
+/** Assert a URL uses HTTPS. Throws on any non-HTTPS (or empty) value. */
+export function assertHttpsUrl(url: string, label = "URL"): string {
+  if (!url || !url.startsWith("https://")) {
+    throw new Error(`refusing non-HTTPS ${label}: ${url}`);
+  }
+  return url;
+}
+
+/**
+ * Strict GitHub digest parser: returns null only when absent, throws when present but malformed.
+ * This distinguishes "no digest" from "invalid digest" so callers can fail closed.
+ */
+export function parseGithubDigestStrict(
+  digest: string | null | undefined,
+  label = "GitHub asset.digest",
+): string | null {
+  if (digest === null || digest === undefined || digest.trim() === "") return null;
+  const parsed = parseGithubDigest(digest);
+  if (parsed === null) {
+    throw new Error(`invalid ${label}: expected sha256:<64 lowercase hex>, got ${JSON.stringify(digest)}`);
+  }
+  return parsed;
+}
+
+export interface ChecksumProvenanceInput {
+  readonly label?: string;
+  /** SHA-256 from an official upstream checksum file or JSON. */
+  readonly upstreamSha256?: string | null;
+  /** SHA-512 from an official upstream checksum file or JSON. */
+  readonly upstreamSha512?: string | null;
+  /** Raw GitHub `asset.digest` value (may be absent or malformed). */
+  readonly githubDigest?: string | null;
+  /** Only explicit opt-in allows the unverified HTTPS-computed fallback. */
+  readonly allowUnverifiedHttpsFallback?: boolean;
+}
+
+export interface ChecksumProvenanceDecision {
+  readonly provenance: Provenance;
+  readonly sha256?: string;
+  readonly sha512?: string;
+  readonly githubSha256: string | null;
+}
+
+/**
+ * Pure fail-closed checksum provenance policy (Tier 1/2/3).
+ * Throws on malformed GitHub digest, on upstream/GitHub mismatch, and when
+ * neither an upstream checksum nor a valid GitHub SHA-256 digest exists
+ * (unless allowUnverifiedHttpsFallback is explicitly true).
+ */
+export function selectChecksumProvenance(input: ChecksumProvenanceInput): ChecksumProvenanceDecision {
+  const label = input.label ?? "asset";
+  const githubSha256 = parseGithubDigestStrict(input.githubDigest, `${label} GitHub asset.digest`);
+  if (input.upstreamSha256) {
+    const sha256 = normalizeSha256(input.upstreamSha256, `${label} upstream sha256`);
+    if (githubSha256 && githubSha256 !== sha256) {
+      throw new Error(
+        `${label}: checksum mismatch between upstream file (${sha256}) and GitHub asset.digest (${githubSha256})`,
+      );
+    }
+    return { provenance: "upstream-sha256-file", sha256, githubSha256 };
+  }
+  if (input.upstreamSha512) {
+    const sha512 = normalizeSha512(input.upstreamSha512, `${label} upstream sha512`);
+    return { provenance: "upstream-sha512-verified-https-sha256", sha512, githubSha256 };
+  }
+  if (githubSha256) {
+    return { provenance: "github-asset-digest-verified", sha256: githubSha256, githubSha256 };
+  }
+  if (input.allowUnverifiedHttpsFallback) {
+    return { provenance: "https-computed", githubSha256 };
+  }
+  throw new Error(
+    `${label}: fail-closed checksum provenance: no upstream checksum and no valid GitHub asset.digest (set ALLOW_UNVERIFIED_HTTPS_FALLBACK=1 only to explicitly allow https-computed)`,
+  );
+}
+
+export interface FeedSigningInput {
+  readonly needsSign: boolean;
+  readonly forceResign: boolean;
+  readonly requireFeedSig: boolean;
+  readonly hasSigningKey: boolean;
+  readonly hasPubkey: boolean;
+  readonly hasSig: boolean;
+}
+
+export interface FeedSigningDecision {
+  readonly shouldSign: boolean;
+  readonly shouldRequireSig: boolean;
+  readonly verifyWithPubkey: boolean;
+}
+
+/**
+ * Pure fail-closed signing/verification policy.
+ * Throws when FORCE_RESIGN or REQUIRE_FEED_SIG is set without a signing key,
+ * when REQUIRE_FEED_SIG is set without a pubkey, and when a pubkey exists,
+ * signing is needed, but no signing key is available.
+ * Whenever a pubkey exists on disk, verification requires a signature.
+ */
+export function decideFeedSigning(input: FeedSigningInput): FeedSigningDecision {
+  if ((input.forceResign || input.requireFeedSig) && !input.hasSigningKey) {
+    throw new Error(
+      "fail-closed signing: FORCE_RESIGN/REQUIRE_FEED_SIG requires VAELGET_FEED_SIGNING_KEY, but it is missing",
+    );
+  }
+  if (input.requireFeedSig && !input.hasPubkey) {
+    throw new Error("fail-closed signing: REQUIRE_FEED_SIG is true but ./vaelget-feed.pub is missing");
+  }
+  if (input.needsSign && input.hasPubkey && !input.hasSigningKey) {
+    throw new Error(
+      "fail-closed signing: feed needs signing and ./vaelget-feed.pub exists, but VAELGET_FEED_SIGNING_KEY is missing",
+    );
+  }
+  const shouldRequireSig = input.requireFeedSig || input.hasPubkey;
+  return {
+    shouldSign: input.needsSign && input.hasSigningKey,
+    shouldRequireSig,
+    verifyWithPubkey: shouldRequireSig && input.hasPubkey,
+  };
+}
+
+export type LogLevel = "normal" | "verbose" | "trace";
+
+/** Normalize LOG_LEVEL env / workflow input; empty means normal. */
+export function normalizeLogLevel(value: string | null | undefined): LogLevel {
+  if (value === null || value === undefined || value.trim() === "") return "normal";
+  const v = value.trim().toLowerCase();
+  if (v === "normal" || v === "verbose" || v === "trace") return v;
+  throw new Error(`invalid LOG_LEVEL ${JSON.stringify(value)}: expected normal|verbose|trace`);
+}
+
+/** Resolve temp root honoring TMPDIR, falling back to /tmp. */
+export function resolveTmpRoot(tmpdir: string | null | undefined): string {
+  return tmpdir && tmpdir.trim() !== "" ? tmpdir : "/tmp";
+}
+
 export function normalizeSemver(
   raw: string,
   prefixes: readonly string[] = ["bun-v", "jq-", "go", "v"],
@@ -325,6 +460,7 @@ export function parseZigIndexJson(rawJson: string): {
   for (const [zigKey, canonKey] of Object.entries(targetMap)) {
     const art = entry[zigKey];
     if (!art?.tarball || !art.shasum) continue;
+    assertHttpsUrl(art.tarball, `zig ${canonKey} tarball URL`);
     targets[canonKey] = {
       asset: urlBasename(art.tarball),
       url: art.tarball,
@@ -371,12 +507,16 @@ export function parseTemurinAssetsJson(rawJson: string): {
   const anchor = jdks.find((i) => i.binary.os === "linux" && i.binary.architecture === "x64") ?? jdks[0]!;
   const version = normalizeSemver(anchor.version.semver, []);
   const tag = anchor.release_name;
+  // Strictly align to the anchor release: a lagging platform (different
+  // release_name) is omitted rather than mixed under the anchor version.
+  const aligned = jdks.filter((item) => item.release_name === tag);
 
   const targets: Record<string, ParsedTargetRef> = {};
-  for (const item of jdks) {
+  for (const item of aligned) {
     const canonKey = mapTarget[`${item.binary.os}:${item.binary.architecture}`];
     if (!canonKey) continue;
     const pkg = item.binary.package;
+    assertHttpsUrl(pkg.link, `temurin ${canonKey} package URL`);
     targets[canonKey] = {
       asset: pkg.name,
       url: pkg.link,
@@ -398,7 +538,7 @@ export function parseDotnetReleasesIndexJson(rawJson: string, channel = "10.0"):
   if (!entry?.["releases.json"]) {
     throw new Error(`.NET channel ${channel} not found in releases-index.json`);
   }
-  return entry["releases.json"];
+  return assertHttpsUrl(entry["releases.json"], ".NET releases.json URL");
 }
 
 interface DotnetFile {
@@ -450,6 +590,7 @@ export function parseDotnetReleasesJson(rawJson: string): {
     if (!file.rid) continue;
     const mapping = ridMap[file.rid];
     if (!mapping || !file.name.endsWith(mapping.ext)) continue;
+    assertHttpsUrl(file.url, `dotnet ${mapping.target} URL`);
     targets[mapping.target] = {
       asset: file.name,
       url: file.url,

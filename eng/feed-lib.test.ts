@@ -2,11 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  assertHttpsUrl,
   compareSemver,
+  decideFeedSigning,
+  normalizeLogLevel,
   normalizeSemver,
   parseDotnetReleasesIndexJson,
   parseDotnetReleasesJson,
   parseGithubDigest,
+  parseGithubDigestStrict,
   parseGoReleasesJson,
   parseNodeIndexJson,
   parseSha512Sums,
@@ -16,7 +20,13 @@ import {
   parseYqChecksums,
   parseZigIndexJson,
   renderUpstreamTs,
+  resolveTmpRoot,
+  selectChecksumProvenance,
 } from "./feed-lib.ts";
+
+// Unit tests below are the permitted critical parser/checksum unit-test case:
+// pure parsers and pure fail-closed policy decisions in feed-lib.ts that an
+// integration run (network plus vget) cannot assert exactly or cheaply.
 
 test("normalizeSemver: strips supported upstream prefixes and pads 2-part Go versions", () => {
   assert.equal(normalizeSemver("v10.5.2"), "10.5.2");
@@ -193,6 +203,102 @@ test("parseDotnetReleasesIndexJson and parseDotnetReleasesJson: resolve 10.0 SDK
   assert.equal(res.targets["linux-x86_64-gnu"]?.sha512, sha512);
   assert.equal(res.targets["linux-x86_64-musl"]?.asset, "dotnet-sdk-10.0.405-linux-musl-x64.tar.gz");
   assert.equal(res.targets["windows-x86_64"]?.asset, "dotnet-sdk-10.0.405-win-x64.zip");
+});
+
+test("parseTemurinAssetsJson: omits lagging-release platform instead of mixing releases", () => {
+  const hex = "5".repeat(64);
+  const mk = (release: string, semver: string, os: string, arch: string, name: string) => ({
+    release_name: release,
+    version: { semver },
+    binary: {
+      architecture: arch,
+      os,
+      image_type: "jdk",
+      package: { checksum: hex, link: `https://example.invalid/${name}`, name },
+    },
+  });
+  const sample = JSON.stringify([
+    mk("jdk-21.0.13.1+2", "21.0.13+100000002.0.LTS", "linux", "x64", "linux.tar.gz"),
+    mk("jdk-21.0.13.1+2", "21.0.13+100000002.0.LTS", "windows", "x64", "win.zip"),
+    mk("jdk-21.0.12.1+1", "21.0.12+100000001.0.LTS", "windows", "aarch64", "win-arm.zip"),
+  ]);
+  const res = parseTemurinAssetsJson(sample);
+  assert.equal(res.tag, "jdk-21.0.13.1+2");
+  assert.ok(res.targets["windows-x86_64"]);
+  assert.equal(res.targets["windows-aarch64"], undefined);
+});
+
+test("HTTPS guard: Zig, Temurin, and Dotnet parsers reject non-HTTPS URLs", () => {
+  const hex = "6".repeat(64);
+  assert.throws(() =>
+    parseZigIndexJson(JSON.stringify({
+      "0.17.1": { "x86_64-linux": { tarball: "http://ziglang.org/zig.tar.xz", shasum: hex } },
+    })),
+  );
+  assert.throws(() =>
+    parseTemurinAssetsJson(JSON.stringify([{
+      release_name: "jdk-21.0.13.1+2",
+      version: { semver: "21.0.13+100000002.0.LTS" },
+      binary: { architecture: "x64", os: "linux", image_type: "jdk", package: { checksum: hex, link: "http://example.invalid/jdk.tar.gz", name: "jdk.tar.gz" } },
+    }])),
+  );
+  assert.throws(() => assertHttpsUrl("http://example.invalid/x", "test URL"));
+  assert.equal(assertHttpsUrl("https://example.invalid/x"), "https://example.invalid/x");
+});
+
+test("selectChecksumProvenance: fail-closed tiers, mismatch, and malformed digest", () => {
+  const sha = "a".repeat(64);
+  const other = "b".repeat(64);
+  const sha512 = "c".repeat(128);
+  // Tier 1: upstream + matching GitHub digest.
+  assert.equal(selectChecksumProvenance({ upstreamSha256: sha, githubDigest: `sha256:${sha}` }).provenance, "upstream-sha256-file");
+  // Tier 2: upstream SHA-512 only (verified over HTTPS by caller).
+  const tier2 = selectChecksumProvenance({ upstreamSha512: sha512, githubDigest: `sha256:${sha}` });
+  assert.equal(tier2.provenance, "upstream-sha512-verified-https-sha256");
+  assert.equal(tier2.sha512, sha512);
+  // Tier 3: GitHub digest only.
+  const tier3 = selectChecksumProvenance({ githubDigest: `sha256:${sha}` });
+  assert.equal(tier3.provenance, "github-asset-digest-verified");
+  assert.equal(tier3.sha256, sha);
+  // Mismatch and malformed digest fail closed.
+  assert.throws(() => selectChecksumProvenance({ upstreamSha256: sha, githubDigest: `sha256:${other}` }));
+  assert.throws(() => selectChecksumProvenance({ upstreamSha256: sha, githubDigest: "sha512:abcd" }));
+  assert.throws(() => selectChecksumProvenance({ githubDigest: "sha256:nothex" }));
+  // Missing both fails closed unless explicitly allowed.
+  assert.throws(() => selectChecksumProvenance({}));
+  assert.equal(selectChecksumProvenance({ allowUnverifiedHttpsFallback: true }).provenance, "https-computed");
+  assert.equal(parseGithubDigestStrict(null), null);
+  assert.equal(parseGithubDigestStrict(""), null);
+  assert.throws(() => parseGithubDigestStrict("sha256:xyz"));
+});
+
+test("decideFeedSigning: fail-closed signing and pubkey verification policy", () => {
+  const base = { needsSign: false, forceResign: false, requireFeedSig: false, hasSigningKey: false, hasPubkey: false, hasSig: false };
+  // No pubkey, nothing required: plain unsigned verify, no throw.
+  assert.deepEqual(decideFeedSigning(base), { shouldSign: false, shouldRequireSig: false, verifyWithPubkey: false });
+  // FORCE_RESIGN or REQUIRE_FEED_SIG without a key fails closed.
+  assert.throws(() => decideFeedSigning({ ...base, forceResign: true, needsSign: true }));
+  assert.throws(() => decideFeedSigning({ ...base, requireFeedSig: true }));
+  // REQUIRE_FEED_SIG with a key but no pubkey fails closed.
+  assert.throws(() => decideFeedSigning({ ...base, requireFeedSig: true, hasSigningKey: true }));
+  // Pubkey present but signature missing: verification must require the sig.
+  const withPub = decideFeedSigning({ ...base, hasPubkey: true, hasSig: false, hasSigningKey: true, needsSign: true });
+  assert.equal(withPub.shouldRequireSig, true);
+  assert.equal(withPub.verifyWithPubkey, true);
+  assert.equal(withPub.shouldSign, true);
+  // Pubkey present, signing needed, no key: fail closed.
+  assert.throws(() => decideFeedSigning({ ...base, hasPubkey: true, needsSign: true }));
+});
+
+test("normalizeLogLevel and resolveTmpRoot: workflow/env policy helpers", () => {
+  assert.equal(normalizeLogLevel(undefined), "normal");
+  assert.equal(normalizeLogLevel(""), "normal");
+  assert.equal(normalizeLogLevel("VERBOSE"), "verbose");
+  assert.equal(normalizeLogLevel("trace"), "trace");
+  assert.throws(() => normalizeLogLevel("loud"));
+  assert.equal(resolveTmpRoot("/custom/tmp"), "/custom/tmp");
+  assert.equal(resolveTmpRoot(""), "/tmp");
+  assert.equal(resolveTmpRoot(null), "/tmp");
 });
 
 test("renderUpstreamTs: emits deterministic sorted upstream module", () => {
