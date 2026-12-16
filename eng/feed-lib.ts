@@ -347,6 +347,68 @@ export function decideFeedSigning(input: FeedSigningInput): FeedSigningDecision 
   };
 }
 
+function isValidSnapshotVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+}
+
+function parseFeedJsonObject(rawJson: string, label: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error(`invalid ${label}: not valid JSON`);
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`invalid ${label}: expected a JSON object`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/**
+ * Parse `snapshot_version` from a `feed.json` document. Fails closed unless it
+ * is a finite non-negative integer.
+ */
+export function readFeedSnapshotVersion(rawJson: string, label = "feed.json"): number {
+  const doc = parseFeedJsonObject(rawJson, label);
+  const version = doc.snapshot_version;
+  if (!isValidSnapshotVersion(version)) {
+    throw new Error(`invalid ${label} snapshot_version: expected a finite non-negative integer`);
+  }
+  return version;
+}
+
+export interface MonotonicSnapshotVersionResult {
+  readonly json: string;
+  readonly bumpRequired: boolean;
+  readonly snapshotVersion: number;
+}
+
+/**
+ * Ensure a regenerated `feed.json` has a `snapshot_version` strictly greater
+ * than `prevSnapshotVersion` (`Math.max(current, prev + 1)`), preserving all
+ * other fields. When already strictly greater, returns the original text.
+ */
+export function enforceMonotonicSnapshotVersion(
+  rawJson: string,
+  prevSnapshotVersion: number,
+): MonotonicSnapshotVersionResult {
+  if (!isValidSnapshotVersion(prevSnapshotVersion)) {
+    throw new Error("invalid previous snapshot_version: expected a finite non-negative integer");
+  }
+  const doc = parseFeedJsonObject(rawJson, "generated feed.json");
+  const current = readFeedSnapshotVersion(rawJson, "generated feed.json");
+  const next = Math.max(current, prevSnapshotVersion + 1);
+  if (next === current) {
+    return { json: rawJson, bumpRequired: false, snapshotVersion: current };
+  }
+  const updated = { ...doc, snapshot_version: next };
+  return {
+    json: JSON.stringify(updated, null, 2),
+    bumpRequired: true,
+    snapshotVersion: next,
+  };
+}
+
 export type LogLevel = "normal" | "verbose" | "trace";
 
 /**

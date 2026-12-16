@@ -12,6 +12,7 @@ import {
   assertHttpsUrl,
   clearLatestPin,
   decideFeedSigning,
+  enforceMonotonicSnapshotVersion,
   mergeReleaseHistory,
   normalizeLogLevel,
   normalizeSemver,
@@ -33,6 +34,7 @@ import {
   parseTemurinAssetsJson,
   parseYqChecksums,
   parseZigIndexJson,
+  readFeedSnapshotVersion,
   renderVersionsTs,
   resolveTmpRoot,
   selectChecksumProvenance,
@@ -924,9 +926,15 @@ async function indexAndSignFeed(
   feedDir: string,
   rebuildFeed: boolean,
 ): Promise<void> {
+  const feedJsonPath = join(feedDir, "feed.json");
+  let prevSnapshotVersion: number | null = null;
   if (rebuildFeed) {
-    // Preserve feed.json so snapshot_version keeps increasing monotonically,
-    // while clearing the derived Tier-3 payloads/index for a clean rebuild.
+    // Remove feed.json too so `vget registry index` re-initializes fresh
+    // metadata (base_url, index_template, shard_scheme), while carrying the
+    // previous snapshot_version forward to keep it monotonic.
+    if (existsSync(feedJsonPath)) {
+      prevSnapshotVersion = readFeedSnapshotVersion(await readTextFile(feedJsonPath), feedJsonPath);
+    }
     for (const rel of [
       "packages",
       "index",
@@ -934,11 +942,14 @@ async function indexAndSignFeed(
       "aliases.ndjson.zst",
       "tags.ndjson.zst",
       "feed.json.sig",
+      "feed.json",
     ]) {
       const target = join(feedDir, rel);
       if (existsSync(target)) await rm(target, { recursive: true });
     }
-    logVerbose(`rebuild-feed enabled: removed derived entries under ${feedDir}, preserved feed.json`);
+    logVerbose(
+      `rebuild-feed enabled: removed derived entries under ${feedDir} (prev snapshot_version=${prevSnapshotVersion ?? "none"})`,
+    );
   }
 
   const report = (
@@ -965,7 +976,17 @@ async function indexAndSignFeed(
       aliases_updated?: boolean;
     }>();
 
-  const feedJsonPath = join(feedDir, "feed.json");
+  if (prevSnapshotVersion !== null) {
+    const generatedRaw = await readTextFile(feedJsonPath);
+    const monotonic = enforceMonotonicSnapshotVersion(generatedRaw, prevSnapshotVersion);
+    if (monotonic.bumpRequired) {
+      await writeFileAtomic(feedJsonPath, monotonic.json, { mode: 0o644 });
+      logVerbose(
+        `bumped feed.json snapshot_version past previous ${prevSnapshotVersion} to ${monotonic.snapshotVersion}`,
+      );
+    }
+  }
+
   const sigPath = join(feedDir, "feed.json.sig");
   const feedJson = JSON.parse(await readTextFile(feedJsonPath)) as { expires_at?: string };
   const msLeft = feedJson.expires_at ? Date.parse(feedJson.expires_at) - Date.now() : 0;

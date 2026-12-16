@@ -8,6 +8,7 @@ import {
   clearLatestPin,
   compareSemver,
   decideFeedSigning,
+  enforceMonotonicSnapshotVersion,
   mergeReleaseHistory,
   normalizeLogLevel,
   normalizeSemver,
@@ -28,6 +29,7 @@ import {
   parseTemurinAssetsJson,
   parseYqChecksums,
   parseZigIndexJson,
+  readFeedSnapshotVersion,
   renderUpstreamTs,
   renderVersionsTs,
   resolveTmpRoot,
@@ -501,6 +503,70 @@ test("decideFeedSigning: fail-closed signing and pubkey verification policy", ()
   assert.deepEqual(
     decideFeedSigning({ needsSign: true, forceResign: false, requireFeedSig: false, hasSigningKey: false, hasPubkey: false, hasSig: false, allowUnsigned: true }),
     { shouldSign: false, shouldRequireSig: false, verifyWithPubkey: false },
+  );
+});
+
+test("enforceMonotonicSnapshotVersion: bumps when new <= prev, no-op when new > prev, and fails closed on malformed versions", () => {
+  const base = {
+    schema_version: 2,
+    name: "vaelget-feed",
+    base_url: "https://example.invalid/feed",
+    generated_at: "2026-12-16T18:11:24Z",
+    flat: { catalog: "catalog.ndjson.zst", shard_scheme: "scope-27bucket" },
+  };
+
+  // New snapshot_version <= previous: bump to prev + 1, preserving other fields.
+  const bumped = enforceMonotonicSnapshotVersion(
+    JSON.stringify({ ...base, snapshot_version: 1 }, null, 2),
+    166,
+  );
+  assert.equal(bumped.bumpRequired, true);
+  assert.equal(bumped.snapshotVersion, 167);
+  const bumpedDoc = JSON.parse(bumped.json) as Record<string, unknown>;
+  assert.equal(bumpedDoc.snapshot_version, 167);
+  for (const [key, value] of Object.entries(base)) {
+    assert.deepEqual(bumpedDoc[key], value);
+  }
+
+  // Equal value also bumps.
+  const equalBumped = enforceMonotonicSnapshotVersion(
+    JSON.stringify({ ...base, snapshot_version: 166 }),
+    166,
+  );
+  assert.equal(equalBumped.bumpRequired, true);
+  assert.equal(equalBumped.snapshotVersion, 167);
+
+  // New snapshot_version already greater: no-op, original text preserved.
+  const newerRaw = JSON.stringify({ ...base, snapshot_version: 200 }, null, 2);
+  const noop = enforceMonotonicSnapshotVersion(newerRaw, 166);
+  assert.equal(noop.bumpRequired, false);
+  assert.equal(noop.snapshotVersion, 200);
+  assert.equal(noop.json, newerRaw);
+
+  // Malformed snapshot_version fails closed (parser and enforcement).
+  for (const bad of [
+    "{}",
+    '{"snapshot_version":null}',
+    '{"snapshot_version":"166"}',
+    '{"snapshot_version":1.5}',
+    '{"snapshot_version":-1}',
+    '{"snapshot_version":1e400}',
+    "not json",
+    "[]",
+  ]) {
+    assert.throws(() => readFeedSnapshotVersion(bad), undefined, `expected readFeedSnapshotVersion(${bad}) to throw`);
+    assert.throws(
+      () => enforceMonotonicSnapshotVersion(bad, 166),
+      undefined,
+      `expected enforceMonotonicSnapshotVersion(${bad}) to throw`,
+    );
+  }
+  assert.equal(readFeedSnapshotVersion('{"snapshot_version":0}'), 0);
+  assert.throws(() =>
+    enforceMonotonicSnapshotVersion(JSON.stringify({ ...base, snapshot_version: 1 }), -1),
+  );
+  assert.throws(() =>
+    enforceMonotonicSnapshotVersion(JSON.stringify({ ...base, snapshot_version: 1 }), 1.5),
   );
 });
 
