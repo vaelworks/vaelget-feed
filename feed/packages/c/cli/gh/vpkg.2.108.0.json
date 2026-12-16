@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "cli/gh",
+    "name": "GitHub CLI",
+    "version": "2.108.0",
+    "kind": "external",
+    "description": "GitHub official command-line tool",
+    "homepage": "https://cli.github.com/",
+    "license": "MIT",
+    "aliases": [
+      "gh"
+    ],
+    "tags": [
+      "github",
+      "git",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bin/gh",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_linux_amd64.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bin/gh",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_linux_arm64.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "6cbee34b495083414c5d24539741b1cd0628ac96f8ee1007ca205f1a4a3f50c4",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bin/gh",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_macOS_amd64.zip"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bin/gh",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_macOS_arm64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7",
+      "format": "zip",
+      "verify_bin": "bin/gh.exe",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_windows_amd64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "b5c83ab9c836e89ebbe779902495565903b9eddf98688c7bf4af8898693c087e",
+      "format": "zip",
+      "verify_bin": "bin/gh.exe",
+      "github": {
+        "repo": "cli/cli",
+        "tag": "v2.108.0",
+        "asset": "gh_2.108.0_windows_arm64.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "bin/gh",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "bin/gh.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
