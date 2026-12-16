@@ -118,13 +118,15 @@ jobs:
           echo "log_level=${LOG_LEVEL:-normal} effective_log_level=${effective_log_level} runner_debug=${RUNNER_DEBUG:-} package=${PKG_FILTER:-all}"
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
+          misplaced=()
+          if [ -e packages/vpkg.vts ]; then
+            misplaced+=(packages/vpkg.vts)
+          fi
           shopt -s nullglob
-          root_manifests=(packages/vpkg.vts)
-          flat_manifests=(packages/*/vpkg.vts)
-          mid_manifests=(packages/*/*/vpkg.vts)
+          misplaced+=(packages/*/vpkg.vts packages/*/*/vpkg.vts)
           shopt -u nullglob
-          if [ "${#root_manifests[@]}" -gt 0 ] || [ "${#flat_manifests[@]}" -gt 0 ] || [ "${#mid_manifests[@]}" -gt 0 ]; then
-            echo "::error::misplaced package manifest(s) outside packages/<shard>/<scope>/<name>/vpkg.vts: ${root_manifests[*]} ${flat_manifests[*]} ${mid_manifests[*]}" >&2
+          if [ "${#misplaced[@]}" -gt 0 ]; then
+            echo "::error::misplaced package manifest(s) outside packages/<shard>/<scope>/<name>/vpkg.vts: ${misplaced[*]}" >&2
             exit 1
           fi
           for manifest in packages/*/*/*/vpkg.vts; do
