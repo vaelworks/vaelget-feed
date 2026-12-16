@@ -2,9 +2,9 @@
   "schema_version": 2,
   "name": "vaelget-feed",
   "base_url": "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed",
-  "snapshot_version": 132,
-  "generated_at": "2026-12-16T15:48:10Z",
-  "expires_at": "2026-12-30T15:48:10Z",
+  "snapshot_version": 166,
+  "generated_at": "2026-12-16T18:11:24Z",
+  "expires_at": "2026-12-30T18:11:24Z",
   "flat": {
     "catalog": "catalog.ndjson.zst",
     "catalog_sha256": "cbcc39bfcc45952b46f35a0225b016b8f017940899f7109171afa808e95c238f",
