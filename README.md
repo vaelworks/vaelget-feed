@@ -1,8 +1,8 @@
 # vaelget-feed
 
-Official curated package feed for [Vaelget](https://github.com/neotales/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Canonical package IDs are strictly scoped as `<scope>/<name>`; package configs (`packages/<shard>/<scope>/<name>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<shard>/<scope>/<name>/versions.ts`). Manifests declare validated search `tags` and proposed short `aliases`, while curator-approved aliases live in `aliases.toml` (34 aliases across the 31 packages) and are indexed into `feed/aliases.ndjson.zst` and `feed/tags.ndjson.zst`. The flat feed stores indexed Tier-3 payloads at `feed/packages/<shard>/<scope>/<name>/vpkg.<version>.json`. Shards use a 27-bucket rule derived from the `<scope>`'s first character: leading letters `a`-`z` map to the same letter, while leading digits `0`-`9` and any non-letter map to `0` (for example `jqlang/jq` -> `j`, `7zip/7zip` -> `0`, `0x/0x` -> `0`, `1password/1password` -> `0`); shard folders are created on demand.
+Official curated package feed for [Vaelget](https://github.com/vaelworks/vaelget) (`vget`), shipping 31 cross-platform runtimes and developer CLIs using verified prebuilt upstream binaries and archives. Canonical package IDs are strictly scoped as `<scope>/<name>`; package configs (`packages/<shard>/<scope>/<name>/vpkg.vts`) are concise matrix-generated definitions backed by append-only release histories (`packages/<shard>/<scope>/<name>/versions.ts`). Manifests declare validated search `tags` and proposed short `aliases`, while curator-approved aliases live in `aliases.toml` (34 aliases across the 31 packages) and are indexed into `feed/aliases.ndjson.zst` and `feed/tags.ndjson.zst`. The flat feed stores indexed Tier-3 payloads at `feed/packages/<shard>/<scope>/<name>/vpkg.<version>.json`. Shards use a 27-bucket rule derived from the `<scope>`'s first character: leading letters `a`-`z` map to the same letter, while leading digits `0`-`9` and any non-letter map to `0` (for example `jqlang/jq` -> `j`, `7zip/7zip` -> `0`, `0x/0x` -> `0`, `1password/1password` -> `0`); shard folders are created on demand.
 
-- **Feed URL:** `https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed`
+- **Feed URL:** `https://raw.githubusercontent.com/vaelworks/vaelget-feed/dev/feed`
 - **Built-in default feed:** Vaelget ships this feed as its built-in default feed, so `vget install jq` works out of the box via the curator-approved `jq` alias (canonical `jqlang/jq`) without configuring a registry. Pass `--no-default-feed` to disable it.
 - **macOS zero-Xcode-CLT guarantee:** Every package uses official prebuilt upstream binaries or archives (`kind = "external"`), with verified SHA-256 checksums before extraction. Zero source builds, zero Homebrew, and zero Xcode Command Line Tools are required on macOS.
 
@@ -13,7 +13,7 @@ Configure Vaelget (`config.toml`) to require signed feed snapshots using the rep
 ```toml
 [[registries]]
 name = "vaelget-feed"
-location = "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed"
+location = "https://raw.githubusercontent.com/vaelworks/vaelget-feed/dev/feed"
 
 [trust]
 require_signed_feeds = true

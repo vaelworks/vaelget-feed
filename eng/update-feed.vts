@@ -44,7 +44,7 @@ import {
   type UpstreamSourceEntry,
 } from "./feed-lib.ts";
 
-const DEFAULT_FEED_BASE_URL = "https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed";
+const DEFAULT_FEED_BASE_URL = "https://raw.githubusercontent.com/vaelworks/vaelget-feed/dev/feed";
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 180_000;
 

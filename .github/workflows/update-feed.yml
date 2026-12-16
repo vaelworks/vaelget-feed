@@ -80,7 +80,7 @@ jobs:
           mkdir -p "$tmp_dir" "$bin_dir"
           archive="${tmp_dir}/${asset}"
           curl --proto '=https' --tlsv1.2 -fsSL -o "$archive" \
-            "https://github.com/neotales/vaeljs/releases/download/${version}/${asset}"
+            "https://github.com/vaelworks/vaeljs/releases/download/${version}/${asset}"
           printf '%s  %s\n' "$expected_sha256" "$archive" | sha256sum -c -
           tar -xzf "$archive" -C "$bin_dir" vjs
           chmod +x "${bin_dir}/vjs"
@@ -90,8 +90,8 @@ jobs:
       - name: Check out pinned vaelget
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: neotales/vaelget
-          ref: 519eb33724b5de32732cbfd799c86527b596b33e
+          repository: vaelworks/vaelget
+          ref: 4b5422c95cc4f2c32f3a06e0afb6a6adb5ea8bf7
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget

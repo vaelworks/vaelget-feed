@@ -1,6 +1,6 @@
 {
   "vaeljs": {
-    "repo": "neotales/vaeljs",
+    "repo": "vaelworks/vaeljs",
     "tag": "v0.0.0-alpha.18",
     "version": "0.0.0-alpha.18",
     "assets": {
@@ -9,8 +9,8 @@
     }
   },
   "vaelget": {
-    "repo": "neotales/vaelget",
-    "commit": "519eb33724b5de32732cbfd799c86527b596b33e",
+    "repo": "vaelworks/vaelget",
+    "commit": "4b5422c95cc4f2c32f3a06e0afb6a6adb5ea8bf7",
     "rustToolchain": "1.100.0"
   }
 }

@@ -1,10 +1,10 @@
 # Engineering Automation (`eng/`)
 
-Scripts, pure parsers, and bootstrap pins for `neotales/vaelget-feed`.
+Scripts, pure parsers, and bootstrap pins for `vaelworks/vaelget-feed`.
 
 ## Files
 
-- `bootstrap/versions.json`: Pinned SHA-256 checksums for `vaeljs` (`vjs`) and the pinned `neotales/vaelget` source commit for building `vget` in CI.
+- `bootstrap/versions.json`: Pinned SHA-256 checksums for `vaeljs` (`vjs`) and the pinned `vaelworks/vaelget` source commit for building `vget` in CI.
 - `lib/yaml12.vts`: Restricted YAML 1.2 parser used by the workflow pin checker.
 - `check-action-pins.vts`: Fail-closed GitHub Actions validator verifying every third-party `uses:` reference is pinned to a 40-char lowercase hex commit SHA with a version comment, and checking workflow expressions.
 - `feed-lib.ts`: Pure TypeScript parsers (Go JSON, Node `index.json` / `SHASUMS256.txt`, Zig `index.json`, Adoptium Temurin API, .NET `releases.json`, `yq` column-19 checksums, SemVer normalization), strictly scoped `<scope>/<name>` package path helpers (`packageShard`, `packageDirRel`) using the 27-bucket `<scope>` shard rule, curator-approved `aliases.toml` parser (`parseApprovedAliasesToml`), canonical target key ordering (`sortTargetKeys`), append-only release-history merging and latest pinning (`mergeReleaseHistory`, `applyLatestPin`, `clearLatestPin`, `parsePackageFilterList`, `parseSetLatestSpecs`, accepting canonical IDs or approved aliases), and `versions.ts` codegen (`renderVersionsTs`) with zero `vael:*` imports so tests run cleanly across `vjs`, `bun`, and `deno`.
@@ -48,7 +48,7 @@ Optional environment variables for `eng/update-feed.vts`:
 - `REBUILD_FEED`: Set to `"true"` to remove `feed/packages`, `feed/index`, `feed/catalog.ndjson.zst`, `feed/aliases.ndjson.zst`, `feed/tags.ndjson.zst`, and `feed/feed.json.sig` before indexing while preserving `feed/feed.json` (keeps `snapshot_version` monotonic and rebuilds all 27-bucket `feed/packages/<shard>/<scope>/<name>/vpkg.<version>.json` payloads plus alias/tag indexes).
 - `FEED_DIR`: Feed directory to index/verify (defaults to `./feed`).
 - `VGET_BIN`: Path to the `vget` executable (defaults to `vget` on `PATH`).
-- `FEED_BASE_URL`: Base URL written into `feed/feed.json` (defaults to `https://raw.githubusercontent.com/neotales/vaelget-feed/dev/feed`).
+- `FEED_BASE_URL`: Base URL written into `feed/feed.json` (defaults to `https://raw.githubusercontent.com/vaelworks/vaelget-feed/dev/feed`).
 - `VAELGET_FEED_SIGNING_KEY`: Ed25519 private key PEM used to sign `feed/feed.json` when new versions are indexed, `latest_updated` is non-empty, `aliases_updated` is true, TTL is under 7 days, or `FORCE_RESIGN=true`.
 - `FORCE_RESIGN`: Set to `"true"` to force re-signing `feed.json`.
 - `REQUIRE_FEED_SIG`: Set to `"true"` to fail closed if `feed.json.sig` is missing or cannot be verified against `./vaelget-feed.pub`. When `FORCE_RESIGN=true` or `REQUIRE_FEED_SIG=true` and `VAELGET_FEED_SIGNING_KEY` is missing, the script throws. Whenever `./vaelget-feed.pub` exists, verification always passes `--pubkey ./vaelget-feed.pub --require-sig`.
