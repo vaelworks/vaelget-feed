@@ -10,7 +10,7 @@ on:
       package:
         type: string
         default: ""
-        description: "Optional package id(s), comma-separated, to validate (empty validates all)"
+        description: "Optional canonical <scope>/<name> package id(s) or approved aliases, comma-separated (empty validates all)"
       test_filter:
         type: string
         default: ""
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: fe29c137d7ae045da2e1028969216f3551c386cc
+          ref: 519eb33724b5de32732cbfd799c86527b596b33e
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
@@ -119,50 +119,81 @@ jobs:
           cargo build --manifest-path .tmp/vaelget/Cargo.toml --locked --bin vget --target-dir .tmp/vget-target
           vget_bin="${GITHUB_WORKSPACE}/.tmp/vget-target/debug/vget"
           shopt -s nullglob
+          root_manifests=(packages/vpkg.vts)
           flat_manifests=(packages/*/vpkg.vts)
+          mid_manifests=(packages/*/*/vpkg.vts)
           shopt -u nullglob
-          if [ "${#flat_manifests[@]}" -gt 0 ]; then
-            echo "::error::misplaced package manifest(s) outside a shard directory: ${flat_manifests[*]}" >&2
+          if [ "${#root_manifests[@]}" -gt 0 ] || [ "${#flat_manifests[@]}" -gt 0 ] || [ "${#mid_manifests[@]}" -gt 0 ]; then
+            echo "::error::misplaced package manifest(s) outside packages/<shard>/<scope>/<name>/vpkg.vts: ${root_manifests[*]} ${flat_manifests[*]} ${mid_manifests[*]}" >&2
             exit 1
           fi
-          for manifest in packages/*/*/vpkg.vts; do
+          for manifest in packages/*/*/*/vpkg.vts; do
             if [ -f "$manifest" ]; then
               rest="${manifest#packages/}"
               shard="${rest%%/*}"
               rest="${rest#*/}"
-              pkg_id="${rest%%/*}"
-              expected_shard="$(pkg_shard "$pkg_id")"
+              scope="${rest%%/*}"
+              rest="${rest#*/}"
+              name="${rest%%/*}"
+              expected_shard="$(pkg_shard "$scope")"
               if [ "$shard" != "$expected_shard" ]; then
-                echo "::error::manifest sits in wrong shard folder: ${manifest} (expected packages/${expected_shard}/${pkg_id}/vpkg.vts)" >&2
+                echo "::error::manifest sits in wrong shard folder: ${manifest} (expected packages/${expected_shard}/${scope}/${name}/vpkg.vts)" >&2
                 exit 1
               fi
             fi
           done
+          vjs -e '
+            import { parseApprovedAliasesToml, packageDirRel } from "./eng/feed-lib.ts";
+            import { existsSync, readFileSync } from "node:fs";
+
+            const aliases = parseApprovedAliasesToml(readFileSync("aliases.toml", "utf8"));
+            const aliasNames = Object.keys(aliases);
+            if (aliasNames.length === 0) throw new Error("aliases.toml declares no approved aliases");
+            for (const alias of aliasNames) {
+              const target = aliases[alias];
+              const manifest = `${packageDirRel(target)}/vpkg.vts`;
+              if (!existsSync(manifest)) {
+                throw new Error(`alias ${alias} targets missing package ${target}: ${manifest}`);
+              }
+            }
+            console.log(`validated ${aliasNames.length} approved aliases`);
+          '
           manifests=()
           if [ -n "${PKG_FILTER:-}" ]; then
-            rest="${PKG_FILTER},"
-            while [ -n "$rest" ]; do
-              pkg_id="${rest%%,*}"
-              rest="${rest#*,}"
-              pkg_id="${pkg_id//[[:space:]]/}"
-              if [ -z "$pkg_id" ]; then
-                echo "::error::empty package id entry in PKG_FILTER" >&2
-                exit 1
+            resolved_manifests="$(vjs -e '
+              import { parseApprovedAliasesToml, parsePackageFilterList, packageDirRel } from "./eng/feed-lib.ts";
+              import { existsSync, readFileSync, readdirSync } from "node:fs";
+              import process from "node:process";
+
+              const raw = process.env.PKG_FILTER ?? "";
+              const entries = raw.split(",");
+              for (const entry of entries) {
+                if (entry.trim() === "") throw new Error("empty package id or alias entry in PKG_FILTER");
+              }
+              const aliases = parseApprovedAliasesToml(readFileSync("aliases.toml", "utf8"));
+              const ids = [];
+              for (const shard of readdirSync("packages", { withFileTypes: true })) {
+                if (!shard.isDirectory()) continue;
+                for (const scope of readdirSync(`packages/${shard.name}`, { withFileTypes: true })) {
+                  if (!scope.isDirectory()) continue;
+                  for (const name of readdirSync(`packages/${shard.name}/${scope.name}`, { withFileTypes: true })) {
+                    if (!name.isDirectory()) continue;
+                    const manifest = `packages/${shard.name}/${scope.name}/${name.name}/vpkg.vts`;
+                    if (existsSync(manifest)) ids.push(`${scope.name}/${name.name}`);
+                  }
+                }
+              }
+              const resolved = parsePackageFilterList(entries, ids, aliases);
+              if (resolved.length === 0) throw new Error("PKG_FILTER resolved to no package manifests");
+              for (const id of resolved) console.log(`${packageDirRel(id)}/vpkg.vts`);
+            ')"
+            while IFS= read -r manifest; do
+              if [ -n "$manifest" ]; then
+                manifests+=("$manifest")
               fi
-              if [[ ! "$pkg_id" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
-                echo "::error::invalid package id in PKG_FILTER: ${pkg_id}" >&2
-                exit 1
-              fi
-              shard="$(pkg_shard "$pkg_id")"
-              manifest="packages/${shard}/${pkg_id}/vpkg.vts"
-              if [ ! -f "$manifest" ]; then
-                echo "::error::unknown package id in PKG_FILTER: ${pkg_id}" >&2
-                exit 1
-              fi
-              manifests+=("$manifest")
-            done
+            done <<< "$resolved_manifests"
           else
-            for manifest in packages/*/*/vpkg.vts; do
+            for manifest in packages/*/*/*/vpkg.vts; do
               if [ -f "$manifest" ]; then
                 manifests+=("$manifest")
               fi

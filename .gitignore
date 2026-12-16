@@ -3,4 +3,6 @@ node_modules/
 bun.lock
 *.key
 vaelget-feed.key
+.vaelget-feed.lock
+.vaelget-feed.txn
 .DS_Store

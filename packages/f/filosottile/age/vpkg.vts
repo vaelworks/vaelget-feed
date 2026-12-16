@@ -1,0 +1,36 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "filosottile/age",
+    aliases: ["age"],
+    name: "age",
+    description: "Simple, modern, and secure file encryption tool",
+    homepage: "https://age-encryption.org/",
+    license: "BSD-3-Clause",
+    tags: ["crypto", "encryption", "security", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "FiloSottile/age", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "age.exe" : "age"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "age", os: [OS.LINUX, OS.MACOS] },
+      { src: "age-keygen", os: [OS.LINUX, OS.MACOS] },
+      { src: "age.exe", os: [OS.WINDOWS] },
+      { src: "age-keygen.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

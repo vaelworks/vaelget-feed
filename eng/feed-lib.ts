@@ -31,24 +31,152 @@ export interface ParsedTargetRef {
 
 const HEX_64_RE = /^[0-9a-f]{64}$/;
 const HEX_128_RE = /^[0-9a-f]{128}$/;
-const PACKAGE_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+const PACKAGE_SEGMENT_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const WINDOWS_RESERVED_DEVICES = new Set([
+  "con",
+  "prn",
+  "aux",
+  "nul",
+  "com1",
+  "com2",
+  "com3",
+  "com4",
+  "com5",
+  "com6",
+  "com7",
+  "com8",
+  "com9",
+  "lpt1",
+  "lpt2",
+  "lpt3",
+  "lpt4",
+  "lpt5",
+  "lpt6",
+  "lpt7",
+  "lpt8",
+  "lpt9",
+]);
 
 /**
- * Validate a package id and return its 27-bucket shard directory name:
- * leading `a`-`z` letters map to themselves, while digits (`0`-`9`) and any
- * other leading non-letter collapse to the `"0"` bucket.
- * Throws on empty, uppercase, path-traversal, or otherwise invalid ids.
+ * Validate one scoped package identity segment (`scope`, `name`, or alias):
+ * 1..=64 lowercase ASCII letters, digits, `-`, `_`, or `.`; rejects leading
+ * `-`/`.`, trailing `.`, `..`, and Windows reserved device names.
  */
-export function packageShard(id: string): string {
-  if (typeof id !== "string" || !PACKAGE_ID_RE.test(id)) {
-    throw new Error(`invalid package id: ${JSON.stringify(id)}`);
-  }
-  return /^[a-z]$/.test(id[0]!) ? id[0]! : "0";
+function isValidIdentitySegment(segment: string): boolean {
+  if (typeof segment !== "string" || !PACKAGE_SEGMENT_RE.test(segment)) return false;
+  if (segment.endsWith(".") || segment.includes("..")) return false;
+  const stem = segment.split(".")[0]!.toLowerCase();
+  return !WINDOWS_RESERVED_DEVICES.has(stem);
 }
 
-/** Return the repo-relative 27-bucket sharded package directory `packages/<shard>/<id>`. */
+/** Parse and validate a canonical scoped `<scope>/<name>` package id. */
+function parseScopedPackageId(id: string): { scope: string; name: string } {
+  if (typeof id !== "string") {
+    throw new Error(`invalid package id: ${JSON.stringify(id)}`);
+  }
+  const slash = id.indexOf("/");
+  if (slash <= 0 || slash === id.length - 1 || id.indexOf("/", slash + 1) !== -1) {
+    throw new Error(`invalid package id: ${JSON.stringify(id)} (expected <scope>/<name>)`);
+  }
+  const scope = id.slice(0, slash);
+  const name = id.slice(slash + 1);
+  if (!isValidIdentitySegment(scope) || !isValidIdentitySegment(name)) {
+    throw new Error(`invalid package id: ${JSON.stringify(id)}`);
+  }
+  return { scope, name };
+}
+
+/**
+ * Validate a canonical scoped package id (`<scope>/<name>`) and return its
+ * 27-bucket shard directory name derived from the scope's first character:
+ * leading `a`-`z` letters map to themselves, while digits (`0`-`9`) and any
+ * other leading non-letter collapse to the `"0"` bucket.
+ * Throws on empty, uppercase, path-traversal, reserved, or otherwise invalid ids.
+ */
+export function packageShard(id: string): string {
+  const { scope } = parseScopedPackageId(id);
+  return /^[a-z]$/.test(scope[0]!) ? scope[0]! : "0";
+}
+
+/** Return the repo-relative 27-bucket sharded package directory `packages/<shard>/<scope>/<name>`. */
 export function packageDirRel(id: string): string {
-  return `packages/${packageShard(id)}/${id}`;
+  const { scope, name } = parseScopedPackageId(id);
+  return `packages/${packageShard(id)}/${scope}/${name}`;
+}
+
+/** Strip a TOML `#` comment while respecting double-quoted strings. */
+function stripTomlComment(line: string): string {
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === "#") {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+/**
+ * Parse curator-approved `aliases.toml` (`[aliases]` table of
+ * `alias = "<scope>/<name>"` string entries) into a prototype-less map.
+ * Fails closed on duplicate keys or tables, unsupported tables/values,
+ * invalid aliases, and invalid scoped package ids.
+ */
+export function parseApprovedAliasesToml(raw: string): Record<string, string> {
+  if (typeof raw !== "string") {
+    throw new Error("aliases TOML input must be a string");
+  }
+  const out = emptyRecord<string>();
+  let inAliasesTable = false;
+  let sawAliasesTable = false;
+  for (const rawLine of raw.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = stripTomlComment(rawLine).trim();
+    if (line === "") continue;
+    if (line.startsWith("[") && line.endsWith("]")) {
+      const table = line.slice(1, -1).trim();
+      if (table !== "aliases") {
+        throw new Error(`unsupported aliases TOML table: [${table}]`);
+      }
+      if (sawAliasesTable) {
+        throw new Error("duplicate [aliases] table in aliases TOML");
+      }
+      sawAliasesTable = true;
+      inAliasesTable = true;
+      continue;
+    }
+    if (!inAliasesTable) {
+      throw new Error(`aliases TOML entry outside [aliases] table: ${JSON.stringify(line)}`);
+    }
+    const match = /^([A-Za-z0-9_.-]+)\s*=\s*"([^"\\]*)"\s*$/.exec(line);
+    if (!match) {
+      throw new Error(`invalid aliases TOML entry: ${JSON.stringify(line)}`);
+    }
+    const alias = match[1]!;
+    const target = match[2]!;
+    if (!isValidIdentitySegment(alias)) {
+      throw new Error(`invalid alias in aliases TOML: ${JSON.stringify(alias)}`);
+    }
+    try {
+      parseScopedPackageId(target);
+    } catch {
+      throw new Error(`invalid package id for alias ${JSON.stringify(alias)} in aliases TOML: ${JSON.stringify(target)}`);
+    }
+    if (hasOwn(out, alias)) {
+      throw new Error(`duplicate alias in aliases TOML: ${JSON.stringify(alias)}`);
+    }
+    out[alias] = target;
+  }
+  if (!sawAliasesTable) {
+    throw new Error("aliases TOML is missing the [aliases] table");
+  }
+  return out;
 }
 
 /** Create a prototype-less dictionary safe for arbitrary external keys. */
@@ -703,7 +831,7 @@ export function renderUpstreamTs(data: UpstreamManifestData): string {
   return lines.join("\n");
 }
 
-/** One versioned release in `packages/<shard>/<id>/versions.ts`. */
+/** One versioned release in `packages/<shard>/<scope>/<name>/versions.ts`. */
 export interface ReleaseRecord {
   readonly tag: string;
   readonly releasedAt: string;
@@ -715,7 +843,7 @@ export interface IncomingRelease extends ReleaseRecord {
   readonly version: string;
 }
 
-/** Append-only release history stored in `packages/<shard>/<id>/versions.ts`. */
+/** Append-only release history stored in `packages/<shard>/<scope>/<name>/versions.ts`. */
 export interface PackageReleasesData {
   readonly latest: string;
   readonly latestPin?: string;
@@ -940,13 +1068,29 @@ export function clearLatestPin(
   };
 }
 
+function resolvePackageReference(
+  token: string,
+  valid: ReadonlySet<string>,
+  approvedAliases: Readonly<Record<string, string>> | null | undefined,
+  context: string,
+): string {
+  if (valid.has(token)) return token;
+  if (approvedAliases && hasOwn(approvedAliases, token)) {
+    const target = approvedAliases[token];
+    if (typeof target === "string" && valid.has(target)) return target;
+  }
+  throw new Error(`unknown package id in ${context}: ${JSON.stringify(token)}`);
+}
+
 /**
  * Parse CLI/env package filter lists (comma-separated and/or repeated values),
- * deduplicating IDs and failing closed on unknown package IDs.
+ * accepting canonical `<scope>/<name>` IDs or approved aliases, deduplicating
+ * resolved canonical IDs, and failing closed on unknown entries.
  */
 export function parsePackageFilterList(
   raw: string | readonly string[] | null | undefined,
   validIds: readonly string[],
+  approvedAliases?: Readonly<Record<string, string>> | null,
 ): string[] {
   const valid = new Set(validIds);
   const parts = raw === null || raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
@@ -956,11 +1100,9 @@ export function parsePackageFilterList(
       throw new Error("package filter values must be strings");
     }
     for (const piece of part.split(",")) {
-      const id = piece.trim();
-      if (id === "") continue;
-      if (!valid.has(id)) {
-        throw new Error(`unknown package id in filter: ${JSON.stringify(id)}`);
-      }
+      const token = piece.trim();
+      if (token === "") continue;
+      const id = resolvePackageReference(token, valid, approvedAliases, "filter");
       if (!result.includes(id)) result.push(id);
     }
   }
@@ -972,11 +1114,13 @@ const STRICT_SEMVER_RE =
 
 /**
  * Parse `id=version` latest pin specs from comma-separated and/or repeated
- * values, validating package IDs and SemVer strings.
+ * values, accepting canonical `<scope>/<name>` IDs or approved aliases,
+ * validating resolved package IDs, and validating SemVer strings.
  */
 export function parseSetLatestSpecs(
   raw: string | readonly string[] | null | undefined,
   validIds: readonly string[],
+  approvedAliases?: Readonly<Record<string, string>> | null,
 ): SetLatestSpec[] {
   const valid = new Set(validIds);
   const parts = raw === null || raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
@@ -993,11 +1137,9 @@ export function parseSetLatestSpecs(
       if (eq <= 0 || eq === token.length - 1) {
         throw new Error(`invalid set-latest spec ${JSON.stringify(token)}: expected id=version`);
       }
-      const id = token.slice(0, eq).trim();
+      const rawId = token.slice(0, eq).trim();
       const version = token.slice(eq + 1).trim();
-      if (!valid.has(id)) {
-        throw new Error(`unknown package id in set-latest spec: ${JSON.stringify(id)}`);
-      }
+      const id = resolvePackageReference(rawId, valid, approvedAliases, "set-latest spec");
       if (!version || !STRICT_SEMVER_RE.test(version)) {
         throw new Error(`invalid SemVer in set-latest spec for ${id}: ${JSON.stringify(version)}`);
       }

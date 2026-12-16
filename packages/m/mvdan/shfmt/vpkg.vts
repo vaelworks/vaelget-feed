@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "mvdan/shfmt",
+    aliases: ["shfmt"],
+    name: "shfmt",
+    description: "Shell parser, formatter, and interpreter",
+    homepage: "https://github.com/mvdan/sh",
+    license: "BSD-3-Clause",
+    tags: ["shell", "formatter", "lint", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "mvdan/sh", tag: rel.tag },
+        format: "raw",
+        stripComponents: 0,
+        verifyBin: (_t, entry) => entry.asset,
+      },
+    ),
+  install: (rel) => ({
+    bins: Object.entries(rel.sources).map(([target, src]) => {
+      const [os, arch] = target.split("-");
+      return { src: src.asset, name: os === OS.WINDOWS ? "shfmt.exe" : "shfmt", os: [os], arch: [arch] };
+    }),
+  }),
+});

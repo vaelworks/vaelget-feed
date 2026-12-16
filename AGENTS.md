@@ -1,7 +1,8 @@
 # Repository Guide
 
 - **Default branch:** `dev` (`main` and `master` do not exist).
-- **Layout:** Package recipes live under `packages/<shard>/<id>/{vpkg.vts,versions.ts}` and indexed Tier-3 payloads under `feed/packages/<shard>/<id>/vpkg.<version>.json`. Shards use the 27-bucket rule: leading `a`-`z` letters map to themselves, while leading digits `0`-`9` and non-letters map to `0` (e.g. `jq` -> `j`, `7zip`/`0x`/`1password` -> `0`; shard folders are created on demand). Engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
+- **Layout:** Canonical package IDs are strictly scoped `<scope>/<name>`; recipes live under `packages/<shard>/<scope>/<name>/{vpkg.vts,versions.ts}` and indexed Tier-3 payloads under `feed/packages/<shard>/<scope>/<name>/vpkg.<version>.json`. Shards use the 27-bucket rule derived from the `<scope>`'s first character: leading `a`-`z` letters map to themselves, while leading digits `0`-`9` and non-letters map to `0` (e.g. `jqlang/jq` -> `j`, `7zip/7zip`/`0x/0x`/`1password/1password` -> `0`; shard folders are created on demand).
+- **Aliases and tags:** Manifests declare validated search `tags` and proposed short `aliases`; curator-approved aliases live in `aliases.toml` (`alias = "<scope>/<name>"`, applied via `vget registry index --aliases ./aliases.toml`) and make built-in-default-feed installs such as `vget install jq` work out of the box. Engineering scripts and pure parsers live under `eng/`, and the indexed v2 flat feed lives under `feed/`.
 
 ## Verification Commands
 
@@ -12,7 +13,7 @@ vjs eng/check-action-pins.vts
 vjs test eng/feed-lib.test.ts
 bun test ./eng/feed-lib.test.ts
 deno test --no-check --allow-read --allow-write --allow-env eng/feed-lib.test.ts
-for m in packages/*/*/vpkg.vts; do vget validate "$m"; done
+for m in packages/*/*/*/vpkg.vts; do vget validate "$m"; done
 vget registry verify ./feed
 ```
 
@@ -22,7 +23,7 @@ When `vaelget-feed.pub` and `feed/feed.json.sig` are present, verify with:
 vget registry verify ./feed --pubkey ./vaelget-feed.pub --require-sig
 ```
 
-To rebuild derived feed payloads/index cleanly (e.g. after a sharding layout change), use `--rebuild-feed` (CLI) or `REBUILD_FEED=true` (env / `update-feed` workflow `rebuild_feed` input). It removes `feed/packages`, `feed/index`, `feed/catalog.ndjson.zst`, and `feed/feed.json.sig` while preserving `feed/feed.json`, then re-indexes and re-signs with a strictly increasing `snapshot_version`.
+To rebuild derived feed payloads/index cleanly (e.g. after a sharding layout change), use `--rebuild-feed` (CLI) or `REBUILD_FEED=true` (env / `update-feed` workflow `rebuild_feed` input). It removes `feed/packages`, `feed/index`, `feed/catalog.ndjson.zst`, `feed/aliases.ndjson.zst`, `feed/tags.ndjson.zst`, and `feed/feed.json.sig` while preserving `feed/feed.json`, then re-indexes and re-signs with a strictly increasing `snapshot_version`. `.vaelget-feed.lock` and `.vaelget-feed.txn` are runtime files and must remain git-ignored.
 
 ## Security and Checksum Provenance Rules
 

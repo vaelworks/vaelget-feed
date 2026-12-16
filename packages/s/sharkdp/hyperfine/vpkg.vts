@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "sharkdp/hyperfine",
+    aliases: ["hyperfine"],
+    name: "hyperfine",
+    description: "Command-line benchmarking tool",
+    homepage: "https://github.com/sharkdp/hyperfine",
+    license: "MIT OR Apache-2.0",
+    tags: ["benchmark", "performance", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "sharkdp/hyperfine", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 1,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "hyperfine.exe" : "hyperfine"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "hyperfine", os: [OS.LINUX, OS.MACOS] },
+      { src: "hyperfine.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

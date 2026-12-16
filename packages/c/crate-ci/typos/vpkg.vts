@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "crate-ci/typos",
+    aliases: ["typos"],
+    name: "typos",
+    description: "Source code spell checker",
+    homepage: "https://github.com/crate-ci/typos",
+    license: "MIT OR Apache-2.0",
+    tags: ["spellcheck", "lint", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "crate-ci/typos", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 0,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "typos.exe" : "typos"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "typos", os: [OS.LINUX, OS.MACOS] },
+      { src: "typos.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

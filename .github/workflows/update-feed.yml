@@ -8,7 +8,7 @@ on:
       package:
         type: string
         default: ""
-        description: "Optional package id(s), comma-separated, to pull upstream updates for (empty pulls all)"
+        description: "Optional canonical <scope>/<name> package id(s) or approved aliases, comma-separated (empty pulls all)"
       set_latest:
         type: string
         default: ""
@@ -91,7 +91,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: neotales/vaelget
-          ref: fe29c137d7ae045da2e1028969216f3551c386cc
+          ref: 519eb33724b5de32732cbfd799c86527b596b33e
           submodules: recursive
           persist-credentials: false
           path: .tmp/vaelget
@@ -145,13 +145,13 @@ jobs:
             git status --short
             exit 0
           fi
-          if [ -z "$(git status --porcelain -- packages feed)" ]; then
+          if [ -z "$(git status --porcelain -- packages aliases.toml feed)" ]; then
             echo "No feed or release history changes to commit"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- packages/*/*/versions.ts feed/
+          git add -A -- packages/*/*/*/versions.ts aliases.toml feed/
           if [ -z "$(git diff --cached --name-only)" ]; then
             echo "No feed or release history changes staged"
             exit 0

@@ -19,6 +19,7 @@ import {
   normalizeSha512,
   packageDirRel,
   packageShard,
+  parseApprovedAliasesToml,
   parseDotnetReleasesIndexJson,
   parseDotnetReleasesJson,
   parseGithubDigestStrict,
@@ -76,7 +77,7 @@ interface GithubPackageSpec {
 
 const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
   {
-    id: "bun",
+    id: "oven-sh/bun",
     repo: "oven-sh/bun",
     versionPrefixes: ["bun-v"],
     targets: {
@@ -92,7 +93,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "SHASUMS256.txt" },
   },
   {
-    id: "deno",
+    id: "denoland/deno",
     repo: "denoland/deno",
     versionPrefixes: ["v"],
     targets: {
@@ -106,7 +107,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "per-asset-sha256", suffix: ".sha256sum" },
   },
   {
-    id: "uv",
+    id: "astral-sh/uv",
     repo: "astral-sh/uv",
     versionPrefixes: ["v"],
     targets: {
@@ -122,7 +123,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
   },
   {
-    id: "ripgrep",
+    id: "burntsushi/ripgrep",
     repo: "BurntSushi/ripgrep",
     versionPrefixes: ["v"],
     targets: {
@@ -136,7 +137,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
   },
   {
-    id: "fd",
+    id: "sharkdp/fd",
     repo: "sharkdp/fd",
     versionPrefixes: ["v"],
     targets: {
@@ -150,7 +151,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "bat",
+    id: "sharkdp/bat",
     repo: "sharkdp/bat",
     versionPrefixes: ["v"],
     targets: {
@@ -164,7 +165,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "jq",
+    id: "jqlang/jq",
     repo: "jqlang/jq",
     versionPrefixes: ["jq-"],
     targets: {
@@ -178,7 +179,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "sha256sum.txt" },
   },
   {
-    id: "yq",
+    id: "mikefarah/yq",
     repo: "mikefarah/yq",
     versionPrefixes: ["v"],
     targets: {
@@ -192,7 +193,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "yq-checksums" },
   },
   {
-    id: "fzf",
+    id: "junegunn/fzf",
     repo: "junegunn/fzf",
     versionPrefixes: ["v"],
     targets: {
@@ -206,7 +207,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "fzf_{ver}_checksums.txt" },
   },
   {
-    id: "delta",
+    id: "dandavison/delta",
     repo: "dandavison/delta",
     versionPrefixes: ["v"],
     targets: {
@@ -219,7 +220,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "zoxide",
+    id: "ajeetdsouza/zoxide",
     repo: "ajeetdsouza/zoxide",
     versionPrefixes: ["v"],
     targets: {
@@ -233,7 +234,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "starship",
+    id: "starship/starship",
     repo: "starship/starship",
     versionPrefixes: ["v"],
     targets: {
@@ -248,7 +249,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "per-asset-sha256", suffix: ".sha256" },
   },
   {
-    id: "just",
+    id: "casey/just",
     repo: "casey/just",
     versionPrefixes: ["v"],
     targets: {
@@ -262,7 +263,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "SHA256SUMS" },
   },
   {
-    id: "hyperfine",
+    id: "sharkdp/hyperfine",
     repo: "sharkdp/hyperfine",
     versionPrefixes: ["v"],
     targets: {
@@ -276,7 +277,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "gh",
+    id: "cli/gh",
     repo: "cli/cli",
     versionPrefixes: ["v"],
     targets: {
@@ -290,7 +291,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "gh_{ver}_checksums.txt" },
   },
   {
-    id: "shellcheck",
+    id: "koalaman/shellcheck",
     repo: "koalaman/shellcheck",
     versionPrefixes: ["v"],
     targets: {
@@ -303,7 +304,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "shfmt",
+    id: "mvdan/shfmt",
     repo: "mvdan/sh",
     versionPrefixes: ["v"],
     targets: {
@@ -316,7 +317,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "age",
+    id: "filosottile/age",
     repo: "FiloSottile/age",
     versionPrefixes: ["v"],
     targets: {
@@ -330,7 +331,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "sops",
+    id: "getsops/sops",
     repo: "getsops/sops",
     versionPrefixes: ["v"],
     targets: {
@@ -344,7 +345,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "sops-{tag}.checksums.txt" },
   },
   {
-    id: "watchexec",
+    id: "watchexec/watchexec",
     repo: "watchexec/watchexec",
     versionPrefixes: ["v"],
     targets: {
@@ -360,7 +361,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "SHA256SUMS" },
   },
   {
-    id: "typos",
+    id: "crate-ci/typos",
     repo: "crate-ci/typos",
     versionPrefixes: ["v"],
     targets: {
@@ -374,7 +375,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "github-digest" },
   },
   {
-    id: "scc",
+    id: "boyter/scc",
     repo: "boyter/scc",
     versionPrefixes: ["v"],
     targets: {
@@ -388,7 +389,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "checksums.txt" },
   },
   {
-    id: "lazygit",
+    id: "jesseduffield/lazygit",
     repo: "jesseduffield/lazygit",
     versionPrefixes: ["v"],
     targets: {
@@ -402,7 +403,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "shasums256", assetTemplate: "checksums.txt" },
   },
   {
-    id: "git-cliff",
+    id: "orhun/git-cliff",
     repo: "orhun/git-cliff",
     versionPrefixes: ["v"],
     targets: {
@@ -418,7 +419,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "per-asset-sha512-optional-win", suffix: ".sha512" },
   },
   {
-    id: "caddy",
+    id: "caddyserver/caddy",
     repo: "caddyserver/caddy",
     versionPrefixes: ["v"],
     targets: {
@@ -432,7 +433,7 @@ const GITHUB_PACKAGES: readonly GithubPackageSpec[] = [
     checksum: { kind: "sha512-file", assetTemplate: "caddy_{ver}_checksums.txt" },
   },
   {
-    id: "eza",
+    id: "eza-community/eza",
     repo: "eza-community/eza",
     versionPrefixes: ["v"],
     targets: {
@@ -818,7 +819,7 @@ async function resolveDotnet(nowIso: string): Promise<UpstreamManifestData> {
   );
   const releasesUrl = parseDotnetReleasesIndexJson(indexRaw, "10.0");
   const parsed = parseDotnetReleasesJson(await fetchText(releasesUrl));
-  const existing = await readExistingReleases("dotnet");
+  const existing = await readExistingReleases("dotnet/sdk");
   const sources: Record<string, UpstreamSourceEntry> = {};
 
   for (const [k, t] of Object.entries(parsed.targets)) {
@@ -838,52 +839,80 @@ async function resolveDotnet(nowIso: string): Promise<UpstreamManifestData> {
   return { version: parsed.version, tag: parsed.tag, updatedAt: nowIso, sources };
 }
 
-async function validateAllPackages(vgetBin: string): Promise<string[]> {
-  const root = "./packages";
-  const entries = readdirSync(root, { withFileTypes: true }).sort((a, b) =>
+function sortedDirents(dir: string): ReturnType<typeof readdirSync> {
+  return readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   );
+}
+
+function assertNoNestedManifests(dir: string): void {
+  for (const entry of sortedDirents(dir)) {
+    if (!entry.isDirectory()) continue;
+    const nested = join(dir, entry.name);
+    const nestedManifest = join(nested, "vpkg.vts");
+    if (existsSync(nestedManifest)) {
+      throw new Error(
+        `misplaced package manifest outside packages/<shard>/<scope>/<name>/vpkg.vts: ${nestedManifest}`,
+      );
+    }
+    assertNoNestedManifests(nested);
+  }
+}
+
+async function validateAllPackages(vgetBin: string): Promise<string[]> {
+  const root = "./packages";
   const ids: string[] = [];
-  for (const entry of entries) {
-    const entryPath = join(root, entry.name);
-    if (!entry.isDirectory()) {
-      if (entry.name === "vpkg.vts") {
-        throw new Error(`misplaced package manifest outside a shard directory: ${entryPath}`);
+  for (const shardEntry of sortedDirents(root)) {
+    const shardPath = join(root, shardEntry.name);
+    if (!shardEntry.isDirectory()) {
+      if (shardEntry.name === "vpkg.vts" || shardEntry.name === "versions.ts") {
+        throw new Error(
+          `misplaced package file outside a shard directory: ${shardPath} (expected packages/<shard>/<scope>/<name>/vpkg.vts)`,
+        );
       }
       continue;
     }
-    if (existsSync(join(entryPath, "vpkg.vts"))) {
-      throw new Error(
-        `misplaced package manifest outside a shard directory: ${entryPath}/vpkg.vts (expected ${packageDirRel(entry.name)}/vpkg.vts)`,
-      );
+    const shard = shardEntry.name;
+    if (!/^[a-z0]$/.test(shard)) {
+      throw new Error(`invalid package shard directory: ${shardPath} (expected a-z or 0)`);
     }
-    const shard = entry.name;
-    const children = readdirSync(entryPath, { withFileTypes: true }).sort((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-    );
-    for (const child of children) {
-      const childPath = join(entryPath, child.name);
-      if (!child.isDirectory()) {
-        if (child.name === "vpkg.vts") {
+    for (const scopeEntry of sortedDirents(shardPath)) {
+      const scopePath = join(shardPath, scopeEntry.name);
+      if (!scopeEntry.isDirectory()) {
+        if (scopeEntry.name === "vpkg.vts" || scopeEntry.name === "versions.ts") {
           throw new Error(
-            `misplaced package manifest outside a shard directory: ${childPath} (expected packages/<shard>/<id>/vpkg.vts)`,
+            `misplaced package manifest outside a package directory: ${scopePath} (expected packages/<shard>/<scope>/<name>/vpkg.vts)`,
           );
         }
         continue;
       }
-      const id = child.name;
-      const expectedShard = packageShard(id);
-      if (expectedShard !== shard) {
-        throw new Error(
-          `misplaced package ${JSON.stringify(id)} in shard ${JSON.stringify(shard)}: expected ${packageDirRel(id)}`,
-        );
+      const scope = scopeEntry.name;
+      for (const nameEntry of sortedDirents(scopePath)) {
+        const pkgPath = join(scopePath, nameEntry.name);
+        if (!nameEntry.isDirectory()) {
+          if (nameEntry.name === "vpkg.vts" || nameEntry.name === "versions.ts") {
+            throw new Error(
+              `misplaced package manifest outside a package directory: ${pkgPath} (expected packages/<shard>/<scope>/<name>/vpkg.vts)`,
+            );
+          }
+          continue;
+        }
+        const name = nameEntry.name;
+        const id = `${scope}/${name}`;
+        const expectedShard = packageShard(id);
+        if (expectedShard !== shard) {
+          throw new Error(
+            `misplaced package ${JSON.stringify(id)} in shard ${JSON.stringify(shard)}: expected ${packageDirRel(id)}`,
+          );
+        }
+        assertNoNestedManifests(pkgPath);
+        const manifest = join(pkgPath, "vpkg.vts");
+        if (!existsSync(manifest)) {
+          throw new Error(`missing package manifest: ${packageDirRel(id)}/vpkg.vts`);
+        }
+        (await exec([vgetBin, "validate", manifest])).validate();
+        ids.push(id);
       }
-      const manifest = join(childPath, "vpkg.vts");
-      if (!existsSync(manifest)) {
-        throw new Error(`missing package manifest: ${packageDirRel(id)}/vpkg.vts`);
-      }
-      (await exec([vgetBin, "validate", manifest])).validate();
-      ids.push(id);
     }
   }
   return ids;
@@ -898,7 +927,14 @@ async function indexAndSignFeed(
   if (rebuildFeed) {
     // Preserve feed.json so snapshot_version keeps increasing monotonically,
     // while clearing the derived Tier-3 payloads/index for a clean rebuild.
-    for (const rel of ["packages", "index", "catalog.ndjson.zst", "feed.json.sig"]) {
+    for (const rel of [
+      "packages",
+      "index",
+      "catalog.ndjson.zst",
+      "aliases.ndjson.zst",
+      "tags.ndjson.zst",
+      "feed.json.sig",
+    ]) {
       const target = join(feedDir, rel);
       if (existsSync(target)) await rm(target, { recursive: true });
     }
@@ -917,11 +953,17 @@ async function indexAndSignFeed(
       "vaelget-feed",
       "--base-url",
       feedBaseUrl,
+      "--aliases",
+      "./aliases.toml",
       "--json",
     ])
   )
     .validate()
-    .json<{ indexed: unknown[]; latest_updated?: Array<{ id: string; latest: string }> }>();
+    .json<{
+      indexed: unknown[];
+      latest_updated?: Array<{ id: string; latest: string }>;
+      aliases_updated?: boolean;
+    }>();
 
   const feedJsonPath = join(feedDir, "feed.json");
   const sigPath = join(feedDir, "feed.json.sig");
@@ -929,14 +971,16 @@ async function indexAndSignFeed(
   const msLeft = feedJson.expires_at ? Date.parse(feedJson.expires_at) - Date.now() : 0;
   const sigExists = existsSync(sigPath);
   const latestUpdated = report.latest_updated ?? [];
+  const aliasesUpdated = Boolean(report.aliases_updated);
   const needsSign =
     report.indexed.length > 0 ||
     latestUpdated.length > 0 ||
+    aliasesUpdated ||
     !sigExists ||
     msLeft < 7 * 86_400_000 ||
     envGet("FORCE_RESIGN") === "true";
   logVerbose(
-    `index report: indexed=${report.indexed.length} latest_updated=${latestUpdated.length} sigExists=${sigExists} msLeft=${msLeft}`,
+    `index report: indexed=${report.indexed.length} latest_updated=${latestUpdated.length} aliases_updated=${aliasesUpdated} sigExists=${sigExists} msLeft=${msLeft}`,
   );
 
   const pem = envGet("VAELGET_FEED_SIGNING_KEY");
@@ -1044,13 +1088,14 @@ async function main(): Promise<void> {
   const token = envGet("GITHUB_TOKEN") || undefined;
   const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
   const cli = parseCliArgs(process.argv.slice(2));
+  const approvedAliases = parseApprovedAliasesToml(await readTextFile("./aliases.toml"));
 
   const apiResolvers: Readonly<Record<string, (ts: string) => Promise<UpstreamManifestData>>> = {
-    go: resolveGo,
-    node: resolveNode,
-    zig: resolveZig,
-    temurin: resolveTemurin,
-    dotnet: resolveDotnet,
+    "golang/go": resolveGo,
+    "nodejs/node": resolveNode,
+    "ziglang/zig": resolveZig,
+    "adoptium/temurin": resolveTemurin,
+    "dotnet/sdk": resolveDotnet,
   };
 
   const allIds = Array.from(new Set([
@@ -1059,11 +1104,11 @@ async function main(): Promise<void> {
   ]));
 
   const filterRaw = cli.pkg.length > 0 ? cli.pkg : (envGet("PKG_FILTER") ?? "");
-  const filterIds = new Set(parsePackageFilterList(filterRaw, allIds));
+  const filterIds = new Set(parsePackageFilterList(filterRaw, allIds, approvedAliases));
   const setLatestRaw = cli.setLatest.length > 0 ? cli.setLatest : (envGet("SET_LATEST") ?? "");
-  const setLatestSpecs = parseSetLatestSpecs(setLatestRaw, allIds);
+  const setLatestSpecs = parseSetLatestSpecs(setLatestRaw, allIds, approvedAliases);
   const clearLatestRaw = cli.clearLatestPin.length > 0 ? cli.clearLatestPin : (envGet("CLEAR_LATEST_PIN") ?? "");
-  const clearLatestIds = parsePackageFilterList(clearLatestRaw, allIds);
+  const clearLatestIds = parsePackageFilterList(clearLatestRaw, allIds, approvedAliases);
   const noPull =
     cli.noPull ||
     envGet("NO_PULL") === "true" ||

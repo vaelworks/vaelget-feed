@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "jesseduffield/lazygit",
+    aliases: ["lazygit"],
+    name: "lazygit",
+    description: "Simple terminal UI for git commands",
+    homepage: "https://github.com/jesseduffield/lazygit",
+    license: "MIT",
+    tags: ["git", "tui", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "jesseduffield/lazygit", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 0,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "lazygit.exe" : "lazygit"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "lazygit", os: [OS.LINUX, OS.MACOS] },
+      { src: "lazygit.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

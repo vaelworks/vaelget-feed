@@ -1,0 +1,34 @@
+import { OS, defineExternalReleases, sourceMatrix } from "vaelget:config";
+import { RELEASES } from "./versions.ts";
+
+export default defineExternalReleases({
+  schemaVersion: 1,
+  package: {
+    id: "caddyserver/caddy",
+    aliases: ["caddy"],
+    name: "Caddy",
+    description: "Fast, multi-platform web server with automatic HTTPS",
+    homepage: "https://caddyserver.com/",
+    license: "Apache-2.0",
+    tags: ["http", "web-server", "tls", "proxy", "cli"],
+  },
+  demands: { network: true },
+  latest: RELEASES.latest,
+  releases: RELEASES.versions,
+  sources: (rel) =>
+    sourceMatrix(
+      Object.keys(rel.sources).map((target) => ({ target, ...rel.sources[target] })),
+      {
+        github: { repo: "caddyserver/caddy", tag: rel.tag },
+        format: (t) => (t.os === OS.WINDOWS ? "zip" : "tar.gz"),
+        stripComponents: 0,
+        verifyBin: (t) => (t.os === OS.WINDOWS ? "caddy.exe" : "caddy"),
+      },
+    ),
+  install: {
+    bins: [
+      { src: "caddy", os: [OS.LINUX, OS.MACOS] },
+      { src: "caddy.exe", os: [OS.WINDOWS] },
+    ],
+  },
+});

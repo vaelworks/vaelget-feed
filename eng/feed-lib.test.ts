@@ -17,6 +17,7 @@ import {
   parseDotnetReleasesJson,
   parseGithubDigest,
   parseGithubDigestStrict,
+  parseApprovedAliasesToml,
   parseGoReleasesJson,
   parseNodeIndexJson,
   parsePackageFilterList,
@@ -40,22 +41,74 @@ import {
 // pure parsers and pure fail-closed policy decisions in feed-lib.ts that an
 // integration run (network plus vget) cannot assert exactly or cheaply.
 
-test("packageShard and packageDirRel: 27-bucket shard (a-z letters, 0 for digits/non-letters) and fail closed on invalid ids", () => {
-  assert.equal(packageShard("jq"), "j");
-  assert.equal(packageShard("git-cliff"), "g");
-  assert.equal(packageShard("7zip"), "0");
-  assert.equal(packageShard("0x"), "0");
-  assert.equal(packageShard("1password"), "0");
-  assert.equal(packageDirRel("jq"), "packages/j/jq");
-  assert.equal(packageDirRel("git-cliff"), "packages/g/git-cliff");
-  assert.equal(packageDirRel("7zip"), "packages/0/7zip");
-  assert.equal(packageDirRel("0x"), "packages/0/0x");
-  assert.equal(packageDirRel("1password"), "packages/0/1password");
+test("packageShard and packageDirRel: scoped <scope>/<name> 27-bucket shard (a-z letters, 0 for digits/non-letters) and fail closed on invalid ids", () => {
+  assert.equal(packageShard("jqlang/jq"), "j");
+  assert.equal(packageShard("orhun/git-cliff"), "o");
+  assert.equal(packageShard("7zip/7zip"), "0");
+  assert.equal(packageShard("0x/0x"), "0");
+  assert.equal(packageShard("1password/1password"), "0");
+  assert.equal(packageDirRel("jqlang/jq"), "packages/j/jqlang/jq");
+  assert.equal(packageDirRel("orhun/git-cliff"), "packages/o/orhun/git-cliff");
+  assert.equal(packageDirRel("7zip/7zip"), "packages/0/7zip/7zip");
+  assert.equal(packageDirRel("0x/0x"), "packages/0/0x/0x");
+  assert.equal(packageDirRel("1password/1password"), "packages/0/1password/1password");
+  assert.equal(packageDirRel("my-org_1/my.pkg-name_2"), "packages/m/my-org_1/my.pkg-name_2");
 
-  for (const bad of ["", "JQ", "Bad", "-jq", "a/b", "../etc", "..", "a b", "a_b", "a.b"]) {
+  for (const bad of [
+    "",
+    "jq",
+    "JQLANG/jq",
+    "jqlang/JQ",
+    "-scope/name",
+    "scope/-name",
+    ".scope/name",
+    "scope/.name",
+    "scope/name.",
+    "scope/./name",
+    "scope/name..part",
+    "a/b/c",
+    "jqlang/",
+    "/jq",
+    "con/name",
+    "scope/con",
+    "scope/name with space",
+    "scope/name*x",
+    "scope\\name",
+    "../etc",
+    "scope/" + "a".repeat(65),
+  ]) {
     assert.throws(() => packageShard(bad), undefined, `expected packageShard(${JSON.stringify(bad)}) to throw`);
     assert.throws(() => packageDirRel(bad), undefined, `expected packageDirRel(${JSON.stringify(bad)}) to throw`);
   }
+});
+
+test("parseApprovedAliasesToml: prototype-safe [aliases] parsing and fail-closed validation", () => {
+  const parsed = parseApprovedAliasesToml(
+    `# curator-approved aliases\n[aliases]\njq = "jqlang/jq"\nrg = "burntsushi/ripgrep" # trailing comment\nconstructor = "jqlang/jq"\n`,
+  );
+  assert.equal(Object.getPrototypeOf(parsed), null);
+  assert.equal(Object.prototype.hasOwnProperty.call(parsed, "constructor"), true);
+  assert.equal(parsed["jq"], "jqlang/jq");
+  assert.equal(parsed["rg"], "burntsushi/ripgrep");
+  assert.equal(parsed["constructor"], "jqlang/jq");
+  assert.equal(parsed["toString"], undefined);
+
+  assert.deepEqual(parseApprovedAliasesToml("[aliases]\n"), Object.create(null));
+  assert.throws(() => parseApprovedAliasesToml("jq = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"jqlang/jq\"\njq = \"mikefarah/yq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\n[aliases]\njq = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[other]\njq = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"jqlang/jq\"\n[other]\nx = \"a/b\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\nBad = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\nbad/alias = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\n-alias = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\ncon = \"jqlang/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"a/b/c\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"Bad/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = \"con/jq\"\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\njq = 42\n"));
+  assert.throws(() => parseApprovedAliasesToml("[aliases]\nnonsense\n"));
 });
 
 test("normalizeSemver: strips supported upstream prefixes and pads 2-part Go versions", () => {
@@ -677,31 +730,59 @@ test("applyLatestPin and clearLatestPin: pin validation and idempotence", () => 
   assert.equal(clearedAgain.changed, false);
 });
 
-test("parsePackageFilterList and parseSetLatestSpecs: comma/repeated parsing and fail-closed validation", () => {
-  const ids = ["jq", "yq", "age"];
+test("parsePackageFilterList and parseSetLatestSpecs: comma/repeated parsing, scoped IDs, approved aliases, and fail-closed validation", () => {
+  const ids = ["jqlang/jq", "mikefarah/yq", "filosottile/age", "burntsushi/ripgrep"];
+  const aliases = parseApprovedAliasesToml(
+    `[aliases]\njq = "jqlang/jq"\nyq = "mikefarah/yq"\nage = "filosottile/age"\nrg = "burntsushi/ripgrep"\nripgrep = "burntsushi/ripgrep"\n`,
+  );
   assert.deepEqual(parsePackageFilterList("", ids), []);
   assert.deepEqual(parsePackageFilterList(undefined, ids), []);
-  assert.deepEqual(parsePackageFilterList("jq, yq, jq", ids), ["jq", "yq"]);
-  assert.deepEqual(parsePackageFilterList(["jq,age", "yq"], ids), ["jq", "age", "yq"]);
-  assert.throws(() => parsePackageFilterList("jq,nope", ids));
+  assert.deepEqual(parsePackageFilterList("jqlang/jq, mikefarah/yq, jqlang/jq", ids), [
+    "jqlang/jq",
+    "mikefarah/yq",
+  ]);
+  assert.deepEqual(parsePackageFilterList(["jqlang/jq,filosottile/age", "mikefarah/yq"], ids), [
+    "jqlang/jq",
+    "filosottile/age",
+    "mikefarah/yq",
+  ]);
+  assert.deepEqual(parsePackageFilterList("jqlang/jq, yq, jq", ids, aliases), [
+    "jqlang/jq",
+    "mikefarah/yq",
+  ]);
+  assert.deepEqual(parsePackageFilterList(["rg, jqlang/jq", "ripgrep"], ids, aliases), [
+    "burntsushi/ripgrep",
+    "jqlang/jq",
+  ]);
+  assert.throws(() => parsePackageFilterList("jq,nope", ids, aliases));
+  assert.throws(() => parsePackageFilterList("jq", ids));
+  assert.throws(() => parsePackageFilterList("unknown_id", ids, aliases));
 
-  assert.deepEqual(parseSetLatestSpecs("jq=1.8.1,yq=2.0.0-rc.1", ids), [
-    { id: "jq", version: "1.8.1" },
-    { id: "yq", version: "2.0.0-rc.1" },
+  assert.deepEqual(parseSetLatestSpecs("jqlang/jq=1.8.1,mikefarah/yq=2.0.0-rc.1", ids), [
+    { id: "jqlang/jq", version: "1.8.1" },
+    { id: "mikefarah/yq", version: "2.0.0-rc.1" },
   ]);
-  assert.deepEqual(parseSetLatestSpecs(["jq=1.8.1", "yq=2.0.0"], ids), [
-    { id: "jq", version: "1.8.1" },
-    { id: "yq", version: "2.0.0" },
+  assert.deepEqual(parseSetLatestSpecs("jq=1.8.1,yq=2.0.0-rc.1", ids, aliases), [
+    { id: "jqlang/jq", version: "1.8.1" },
+    { id: "mikefarah/yq", version: "2.0.0-rc.1" },
   ]);
-  assert.deepEqual(parseSetLatestSpecs("jq=1.8.2+build.1", ids), [
-    { id: "jq", version: "1.8.2+build.1" },
+  assert.deepEqual(parseSetLatestSpecs(["jq=1.8.1", "mikefarah/yq=2.0.0"], ids, aliases), [
+    { id: "jqlang/jq", version: "1.8.1" },
+    { id: "mikefarah/yq", version: "2.0.0" },
+  ]);
+  assert.deepEqual(parseSetLatestSpecs("jq=1.8.2+build.1", ids, aliases), [
+    { id: "jqlang/jq", version: "1.8.2+build.1" },
+  ]);
+  assert.deepEqual(parseSetLatestSpecs("jq=1.8.1,jqlang/jq=1.8.1", ids, aliases), [
+    { id: "jqlang/jq", version: "1.8.1" },
   ]);
   assert.deepEqual(parseSetLatestSpecs("", ids), []);
-  assert.throws(() => parseSetLatestSpecs("nope=1.0.0", ids));
-  assert.throws(() => parseSetLatestSpecs("jq", ids));
-  assert.throws(() => parseSetLatestSpecs("jq=", ids));
-  assert.throws(() => parseSetLatestSpecs("jq=1.8", ids));
-  assert.throws(() => parseSetLatestSpecs("jq=1.0.0,jq=2.0.0", ids));
+  assert.throws(() => parseSetLatestSpecs("nope=1.0.0", ids, aliases));
+  assert.throws(() => parseSetLatestSpecs("jq", ids, aliases));
+  assert.throws(() => parseSetLatestSpecs("jq=", ids, aliases));
+  assert.throws(() => parseSetLatestSpecs("jq=1.8", ids, aliases));
+  assert.throws(() => parseSetLatestSpecs("jq=1.0.0,jq=2.0.0", ids, aliases));
+  assert.throws(() => parseSetLatestSpecs("jq=1.0.0,jqlang/jq=2.0.0", ids, aliases));
 });
 
 test("renderVersionsTs: canonical version/source ordering and latestPin emission", () => {
