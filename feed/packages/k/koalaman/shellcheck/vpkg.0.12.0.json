@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "koalaman/shellcheck",
+    "name": "ShellCheck",
+    "version": "0.12.0",
+    "kind": "external",
+    "description": "Static analysis tool for shell scripts",
+    "homepage": "https://www.shellcheck.net/",
+    "license": "GPL-3.0-or-later",
+    "aliases": [
+      "shellcheck"
+    ],
+    "tags": [
+      "shell",
+      "lint",
+      "bash",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "shellcheck",
+      "github": {
+        "repo": "koalaman/shellcheck",
+        "tag": "v0.12.0",
+        "asset": "shellcheck-v0.12.0.linux.x86_64.tar.xz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "shellcheck",
+      "github": {
+        "repo": "koalaman/shellcheck",
+        "tag": "v0.12.0",
+        "asset": "shellcheck-v0.12.0.linux.aarch64.tar.xz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "shellcheck",
+      "github": {
+        "repo": "koalaman/shellcheck",
+        "tag": "v0.12.0",
+        "asset": "shellcheck-v0.12.0.darwin.x86_64.tar.xz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "shellcheck",
+      "github": {
+        "repo": "koalaman/shellcheck",
+        "tag": "v0.12.0",
+        "asset": "shellcheck-v0.12.0.darwin.aarch64.tar.xz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
+      "format": "zip",
+      "verify_bin": "shellcheck.exe",
+      "github": {
+        "repo": "koalaman/shellcheck",
+        "tag": "v0.12.0",
+        "asset": "shellcheck-v0.12.0.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "shellcheck",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "shellcheck.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

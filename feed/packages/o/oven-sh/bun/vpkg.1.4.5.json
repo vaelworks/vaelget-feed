@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "oven-sh/bun",
+    "name": "Bun",
+    "version": "1.4.5",
+    "kind": "external",
+    "description": "Fast all-in-one JavaScript and TypeScript runtime",
+    "homepage": "https://bun.sh/",
+    "license": "MIT",
+    "aliases": [
+      "bun"
+    ],
+    "tags": [
+      "runtime",
+      "javascript",
+      "typescript",
+      "bun"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "abi": "gnu",
+      "sha256": "94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-linux-x64.zip"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "9b6bdba1fa0914b6adfe48e4438212e2c106d9199b77ba642a9b8a3968a49a59",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-linux-x64-musl.zip"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "abi": "gnu",
+      "sha256": "18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-linux-aarch64.zip"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "d655765d3a0c0fdf707e27c7aa1a4f2c84f1bbc1f759db7e6e3d3c5be414396c",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-linux-aarch64-musl.zip"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "a4972e778cce4b6a194d7d289f326aa61576d71d80b7a53e9da2f3739566e5fd",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-darwin-x64.zip"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-darwin-aarch64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "815ab45ec7f549abf87e6869584b506eab088e24225683957b7e150b47d6de30",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun.exe",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-windows-x64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "41f57d49c3c6811888d9633c569e40b4eb1f7e92b5e5336e3abd3af03187d77a",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bun.exe",
+      "github": {
+        "repo": "oven-sh/bun",
+        "tag": "bun-v1.4.5",
+        "asset": "bun-windows-aarch64.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "bun",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "bun.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

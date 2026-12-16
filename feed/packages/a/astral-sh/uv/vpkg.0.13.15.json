@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "astral-sh/uv",
+    "name": "uv",
+    "version": "0.13.15",
+    "kind": "external",
+    "description": "Extremely fast Python package and project manager",
+    "homepage": "https://docs.astral.sh/uv/",
+    "license": "MIT OR Apache-2.0",
+    "aliases": [
+      "uv"
+    ],
+    "tags": [
+      "runtime",
+      "python",
+      "package-manager",
+      "uv"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "abi": "gnu",
+      "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-x86_64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "9312d81a64fc84137f4dadcd7159dbe5d646abb5d1d409a7f3c5a3ba2f6eed3b",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "abi": "gnu",
+      "sha256": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-aarch64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-aarch64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-x86_64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "uv",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c",
+      "format": "zip",
+      "verify_bin": "uv.exe",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "3992b7145b046670430ef0b7797c6df30072f934c944cc3cd0ef67630eef2055",
+      "format": "zip",
+      "verify_bin": "uv.exe",
+      "github": {
+        "repo": "astral-sh/uv",
+        "tag": "0.13.15",
+        "asset": "uv-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "uv",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "uvx",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "uv.exe",
+        "os": [
+          "windows"
+        ]
+      },
+      {
+        "src": "uvx.exe",
+        "os": [
+          "windows"
+        ]
+      },
+      {
+        "src": "uvw.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}

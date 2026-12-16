@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "sharkdp/bat",
+    "name": "bat",
+    "version": "0.27.0",
+    "kind": "external",
+    "description": "Cat clone with syntax highlighting and Git integration",
+    "homepage": "https://github.com/sharkdp/bat",
+    "license": "MIT OR Apache-2.0",
+    "aliases": [
+      "bat"
+    ],
+    "tags": [
+      "cat",
+      "pager",
+      "highlighting",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "350b244087c555d316f82c3c2ee45e3273b4dac2530890be892452eb8aa3d22c",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bat",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "4a071fc6bcf3cd6eca70981b172cf0f0e25ba8caa286daddaf4303576172f9bd",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bat",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-aarch64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "29029a4aaecef1ec873aa319047bf70803026bd3eaff664011fff650f73355f9",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bat",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-x86_64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "3bd50d70e1a2c52c57b4ffaaee3113595ec970604bf1b4e2e0992e3e1752c23b",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "bat",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "3c0b0a9765bd4679de82a1f2772c522025eea5a1de5f7b97c6fa119c25721b1b",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bat.exe",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "6ff99417cb09e0a269eeba854d80972663a9a0aaed29673b47201c142e6774f9",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "bat.exe",
+      "github": {
+        "repo": "sharkdp/bat",
+        "tag": "v0.27.0",
+        "asset": "bat-v0.27.0-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "bat",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "bat.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
