@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "dandavison/delta",
+    "name": "delta",
+    "version": "0.25.0",
+    "kind": "external",
+    "description": "Syntax-highlighting pager for git, diff, grep, and blame output",
+    "homepage": "https://dandavison.github.io/delta/",
+    "license": "MIT",
+    "aliases": [
+      "delta"
+    ],
+    "tags": [
+      "git",
+      "diff",
+      "pager",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "abi": "gnu",
+      "sha256": "a2d476b8091d655b8d4b5097935a01849938d16864548ac2cfd4191ebe240752",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "delta",
+      "github": {
+        "repo": "dandavison/delta",
+        "tag": "0.25.0",
+        "asset": "delta-0.25.0-x86_64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "40a419159a6edcc8f8e23cdb68c7cbc6bb3648410e3d0261f680894ce57e9960",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "delta",
+      "github": {
+        "repo": "dandavison/delta",
+        "tag": "0.25.0",
+        "asset": "delta-0.25.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "116f1fc17f8eb68a41c2fb80222b6a5ff6c864403b224b7da71eb98264df6db8",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "delta",
+      "github": {
+        "repo": "dandavison/delta",
+        "tag": "0.25.0",
+        "asset": "delta-0.25.0-aarch64-unknown-linux-gnu.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "a18a04a2f09b20851e56b51c7ef85aafe47a241fdd223b9e1936f3ba3f17d35d",
+      "format": "tar.gz",
+      "strip_components": 1,
+      "verify_bin": "delta",
+      "github": {
+        "repo": "dandavison/delta",
+        "tag": "0.25.0",
+        "asset": "delta-0.25.0-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "5f5a533507d1e201eff1653a08201a7abd2b04d7467cbf28531bca7520457dac",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "delta.exe",
+      "github": {
+        "repo": "dandavison/delta",
+        "tag": "0.25.0",
+        "asset": "delta-0.25.0-x86_64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "delta",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "delta.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
