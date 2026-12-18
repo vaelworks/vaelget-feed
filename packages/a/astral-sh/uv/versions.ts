@@ -1,6 +1,6 @@
 // Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
 export const RELEASES = {
-  latest: "0.13.17",
+  latest: "0.14.0",
   versions: {
     "0.13.15": {
       tag: "0.13.15",
@@ -136,6 +136,52 @@ export const RELEASES = {
         "windows-aarch64": {
           asset: "uv-aarch64-pc-windows-msvc.zip",
           sha256: "7f95115162af9e345304e9b4e3c7a24e0d0e1601220103b4fbffb7c1dd6adfe9",
+          provenance: "upstream-sha256-file",
+        },
+      },
+    },
+    "0.14.0": {
+      tag: "0.14.0",
+      releasedAt: "2026-12-18T10:38:15Z",
+      sources: {
+        "linux-x86_64-gnu": {
+          asset: "uv-x86_64-unknown-linux-gnu.tar.gz",
+          sha256: "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-x86_64-musl": {
+          asset: "uv-x86_64-unknown-linux-musl.tar.gz",
+          sha256: "faea6f7a44be208b108a0356a889cad02491e558920276c8622cf8c9d2caca08",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-gnu": {
+          asset: "uv-aarch64-unknown-linux-gnu.tar.gz",
+          sha256: "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-musl": {
+          asset: "uv-aarch64-unknown-linux-musl.tar.gz",
+          sha256: "b2e6fd5c9810c7a510850c23d53b673c46c38cbdf88c20c20a4e2f2fcc6c699c",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-x86_64": {
+          asset: "uv-x86_64-apple-darwin.tar.gz",
+          sha256: "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-aarch64": {
+          asset: "uv-aarch64-apple-darwin.tar.gz",
+          sha256: "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-x86_64": {
+          asset: "uv-x86_64-pc-windows-msvc.zip",
+          sha256: "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-aarch64": {
+          asset: "uv-aarch64-pc-windows-msvc.zip",
+          sha256: "8499027486706f43a068b484e8ff22cc2eafe84d9207da46de848832544ff404",
           provenance: "upstream-sha256-file",
         },
       },
