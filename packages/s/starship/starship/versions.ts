@@ -1,6 +1,6 @@
 // Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
 export const RELEASES = {
-  latest: "1.28.0",
+  latest: "1.28.1",
   versions: {
     "1.28.0": {
       tag: "v1.28.0",
@@ -39,6 +39,47 @@ export const RELEASES = {
         "windows-aarch64": {
           asset: "starship-aarch64-pc-windows-msvc.zip",
           sha256: "79d95a4bc7158974e014000c5eaf9e8ec8b0d8747f412e75490c563d8bc5eb27",
+          provenance: "upstream-sha256-file",
+        },
+      },
+    },
+    "1.28.1": {
+      tag: "v1.28.1",
+      releasedAt: "2026-12-19T19:53:14Z",
+      sources: {
+        "linux-x86_64-gnu": {
+          asset: "starship-x86_64-unknown-linux-gnu.tar.gz",
+          sha256: "8bff47a7f67f38cd540eb2de91e7a9664b23653de6721484e248e86aa948a0b0",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-x86_64-musl": {
+          asset: "starship-x86_64-unknown-linux-musl.tar.gz",
+          sha256: "e37c84a07c3ed34da273934c2474380ddac1f1c67a6593051e8a938b04e3e168",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64": {
+          asset: "starship-aarch64-unknown-linux-musl.tar.gz",
+          sha256: "d75976c3c9dc52da148657e7615ac04f7aa93ae0c87e5c67cd938e252812bdb4",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-x86_64": {
+          asset: "starship-x86_64-apple-darwin.tar.gz",
+          sha256: "d889ede64e6adfc030c3c096ba876f36ac2f9ccbf65e77a97541720ebb300f7e",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-aarch64": {
+          asset: "starship-aarch64-apple-darwin.tar.gz",
+          sha256: "96fa6d873e164a4a426bdf4189858c6b8ccf7d29375ca2f5b2e6f8082509c8e5",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-x86_64": {
+          asset: "starship-x86_64-pc-windows-msvc.zip",
+          sha256: "902e7e321b0021e88a27d4faabd0d04798346a18721b857f139ef62e2d532601",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-aarch64": {
+          asset: "starship-aarch64-pc-windows-msvc.zip",
+          sha256: "8036aa2d863278520252406757e55966e870b3ee5daf5bfd4b521c78b7d280d1",
           provenance: "upstream-sha256-file",
         },
       },
