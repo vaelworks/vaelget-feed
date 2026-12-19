@@ -1,6 +1,6 @@
 // Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
 export const RELEASES = {
-  latest: "1.4.5",
+  latest: "1.5.0",
   versions: {
     "1.4.5": {
       tag: "bun-v1.4.5",
@@ -44,6 +44,52 @@ export const RELEASES = {
         "windows-aarch64": {
           asset: "bun-windows-aarch64.zip",
           sha256: "41f57d49c3c6811888d9633c569e40b4eb1f7e92b5e5336e3abd3af03187d77a",
+          provenance: "upstream-sha256-file",
+        },
+      },
+    },
+    "1.5.0": {
+      tag: "bun-v1.5.0",
+      releasedAt: "2026-12-19T10:07:43Z",
+      sources: {
+        "linux-x86_64-gnu": {
+          asset: "bun-linux-x64.zip",
+          sha256: "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-x86_64-musl": {
+          asset: "bun-linux-x64-musl.zip",
+          sha256: "f8fbc2b0bdb495733e70306a627e4ea86d82ae6d4193b7f0a1c941a7c33f7d71",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-gnu": {
+          asset: "bun-linux-aarch64.zip",
+          sha256: "24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159",
+          provenance: "upstream-sha256-file",
+        },
+        "linux-aarch64-musl": {
+          asset: "bun-linux-aarch64-musl.zip",
+          sha256: "b5f0ded586b0df8b01e6ed6747c7e34fe3deed2f3e2a5600c5c43172b2af2d43",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-x86_64": {
+          asset: "bun-darwin-x64.zip",
+          sha256: "02fc11bf84ae4fc0ff8b63e744f4e25599a277109e144f65b0e2f491bc9e29d5",
+          provenance: "upstream-sha256-file",
+        },
+        "macos-aarch64": {
+          asset: "bun-darwin-aarch64.zip",
+          sha256: "f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-x86_64": {
+          asset: "bun-windows-x64.zip",
+          sha256: "a0d14cdac6a3b97cb232fa0786fd371f2634241067e3e6b7f0ed73dcb3054511",
+          provenance: "upstream-sha256-file",
+        },
+        "windows-aarch64": {
+          asset: "bun-windows-aarch64.zip",
+          sha256: "57487677cf4310a3770b6eab8758611cb267a40b50df5f13eefd0bcdff2e42c5",
           provenance: "upstream-sha256-file",
         },
       },
