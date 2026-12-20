@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "casey/just",
+    "name": "just",
+    "version": "1.60.0",
+    "kind": "external",
+    "description": "Handy command runner",
+    "homepage": "https://just.systems/",
+    "license": "CC0-1.0",
+    "aliases": [
+      "just"
+    ],
+    "tags": [
+      "task-runner",
+      "make",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131",
+      "format": "tar.gz",
+      "verify_bin": "just",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-x86_64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "0f87f3faa0b6de4316e75e599543d9011476299702015191ad085870466125ca",
+      "format": "tar.gz",
+      "verify_bin": "just",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-aarch64-unknown-linux-musl.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "b6eb1eac785f2cde6257b5414848e45402151b491ca1fa18db622c7c8554eb77",
+      "format": "tar.gz",
+      "verify_bin": "just",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-x86_64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "e106705404a9d8a6309378437503bc32d5e81c60afb194996ea8079f0936debd",
+      "format": "tar.gz",
+      "verify_bin": "just",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-aarch64-apple-darwin.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "a23fd42ff359286f4e5144c95d577c5dcda5f8ad4087c0c57ed03178c71adec0",
+      "format": "zip",
+      "verify_bin": "just.exe",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "8f7fa830382e21a57e8ab72f62cbb2b624d84e990740c553560b3b0562347027",
+      "format": "zip",
+      "verify_bin": "just.exe",
+      "github": {
+        "repo": "casey/just",
+        "tag": "1.60.0",
+        "asset": "just-1.60.0-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "just",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "just.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
