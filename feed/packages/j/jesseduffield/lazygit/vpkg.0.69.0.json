@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "jesseduffield/lazygit",
+    "name": "lazygit",
+    "version": "0.69.0",
+    "kind": "external",
+    "description": "Simple terminal UI for git commands",
+    "homepage": "https://github.com/jesseduffield/lazygit",
+    "license": "MIT",
+    "aliases": [
+      "lazygit"
+    ],
+    "tags": [
+      "git",
+      "tui",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "d4455e225c3bf0647175fec5469ba0bd0e356f165d6606c0ea7691d7d1f08108",
+      "format": "tar.gz",
+      "verify_bin": "lazygit",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_linux_x86_64.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "ab0770a6fc15f30642f0840b7fa36c50f718b153c4c1d5f81516249b8b3f6f93",
+      "format": "tar.gz",
+      "verify_bin": "lazygit",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_linux_arm64.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "13aa1d55df4105924720168ffcde5ea59d819361854c5189d74806f9221953da",
+      "format": "tar.gz",
+      "verify_bin": "lazygit",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_darwin_x86_64.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "244401b25c72483ca2dba9d82d0f1bcc966d8a9447416248e40fcfda02afd71c",
+      "format": "tar.gz",
+      "verify_bin": "lazygit",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_darwin_arm64.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "b21659ec3ce50d03a357dcf07da1404ecea6cadf98af46672d299d46c0336a96",
+      "format": "zip",
+      "verify_bin": "lazygit.exe",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_windows_x86_64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "def1d3e9604381a516a4790d644c3fe1f855241262a35836b942c70c652cc207",
+      "format": "zip",
+      "verify_bin": "lazygit.exe",
+      "github": {
+        "repo": "jesseduffield/lazygit",
+        "tag": "v0.69.0",
+        "asset": "lazygit_0.69.0_windows_arm64.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "lazygit",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "lazygit.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
