@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "junegunn/fzf",
+    "name": "fzf",
+    "version": "0.77.0",
+    "kind": "external",
+    "description": "Command-line fuzzy finder",
+    "homepage": "https://junegunn.github.io/fzf/",
+    "license": "MIT",
+    "aliases": [
+      "fzf"
+    ],
+    "tags": [
+      "fuzzy",
+      "search",
+      "tui",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "20d43040c0e5f188a0c7b24590dd77b7a8ad511dadd37407312ecbdeb7a28831",
+      "format": "tar.gz",
+      "verify_bin": "fzf",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-linux_amd64.tar.gz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "9411e9793b2f01e355b01ff20e9ebf31eed485b8ff85c9fd9ce0e8ef22f52c3e",
+      "format": "tar.gz",
+      "verify_bin": "fzf",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-linux_arm64.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "92b032c369b1170cb11bb6794b22587c5b5f9526b199d61c03f64738cf393a46",
+      "format": "tar.gz",
+      "verify_bin": "fzf",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-darwin_amd64.tar.gz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "f43e590fdba241a84b4414fce7d81dba0dce74fd03a4e58ce27f9598940d9483",
+      "format": "tar.gz",
+      "verify_bin": "fzf",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-darwin_arm64.tar.gz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "1b2336e0bc52dad38772a1139f6fdd902cf8bd660f2fd0a955e4c504029b4dfc",
+      "format": "zip",
+      "verify_bin": "fzf.exe",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-windows_amd64.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "6afae18cd58f6fb152864a0aa9aa0b65d4f09541f0adc3479d16db97c8b5ec3b",
+      "format": "zip",
+      "verify_bin": "fzf.exe",
+      "github": {
+        "repo": "junegunn/fzf",
+        "tag": "v0.77.0",
+        "asset": "fzf-0.77.0-windows_arm64.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "fzf",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "fzf.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
