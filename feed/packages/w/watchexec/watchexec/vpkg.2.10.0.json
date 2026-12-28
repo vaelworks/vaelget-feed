@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "package": {
+    "id": "watchexec/watchexec",
+    "name": "watchexec",
+    "version": "2.10.0",
+    "kind": "external",
+    "description": "Executes commands in response to file modifications",
+    "homepage": "https://watchexec.github.io/",
+    "license": "Apache-2.0",
+    "aliases": [
+      "watchexec"
+    ],
+    "tags": [
+      "watch",
+      "filesystem",
+      "automation",
+      "cli"
+    ]
+  },
+  "demands": {
+    "network": true
+  },
+  "sources": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "abi": "gnu",
+      "sha256": "a7d2603f52c09da6ab3acc915e5b4e6cb1da645cb09ef4d7c128025966888ed7",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-x86_64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "sha256": "95e205632a14ba97ed60b5de5079c1ff7234d902c5da8e9e64455d08b7490764",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-x86_64-unknown-linux-musl.tar.xz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "abi": "gnu",
+      "sha256": "3d58ded3387bbb4e3a2b2527f8bf77b07a2b49e63195048085ad7b59ba8010ee",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-aarch64-unknown-linux-gnu.tar.xz"
+      }
+    },
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "sha256": "ccf74e143802bb4a173d2c2a0b47e8ea1acea6759639c7f76c0fd0424099b0f7",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-aarch64-unknown-linux-musl.tar.xz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "sha256": "a84cc6d836958e231b79d62b3cfecb9d8d84661fb2fb00d718e2ee2513553cfa",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-x86_64-apple-darwin.tar.xz"
+      }
+    },
+    {
+      "os": "macos",
+      "arch": "aarch64",
+      "sha256": "c04a738dea9c9e622a894063a57dcf2a244af74fc4be783d447385902e5751b3",
+      "format": "tar.xz",
+      "strip_components": 1,
+      "verify_bin": "watchexec",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-aarch64-apple-darwin.tar.xz"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "sha256": "a76a5823c06197e0703d4f72e912e20e77ddff8968b9a9cb26c16dff4679c3aa",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "watchexec.exe",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-x86_64-pc-windows-msvc.zip"
+      }
+    },
+    {
+      "os": "windows",
+      "arch": "aarch64",
+      "sha256": "6d38d34b0359a1a313c2227f0a999216ff5a34c670cb537b164e21fc492a8e71",
+      "format": "zip",
+      "strip_components": 1,
+      "verify_bin": "watchexec.exe",
+      "github": {
+        "repo": "watchexec/watchexec",
+        "tag": "v2.10.0",
+        "asset": "watchexec-2.10.0-aarch64-pc-windows-msvc.zip"
+      }
+    }
+  ],
+  "install": {
+    "bins": [
+      {
+        "src": "watchexec",
+        "os": [
+          "linux",
+          "macos"
+        ]
+      },
+      {
+        "src": "watchexec.exe",
+        "os": [
+          "windows"
+        ]
+      }
+    ]
+  }
+}
