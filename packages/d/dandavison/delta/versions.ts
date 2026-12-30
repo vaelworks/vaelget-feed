@@ -1,6 +1,6 @@
 // Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
 export const RELEASES = {
-  latest: "0.25.0",
+  latest: "0.26.3",
   versions: {
     "0.23.0": {
       tag: "0.23.0",
@@ -91,6 +91,37 @@ export const RELEASES = {
         "windows-x86_64": {
           asset: "delta-0.25.0-x86_64-pc-windows-msvc.zip",
           sha256: "5f5a533507d1e201eff1653a08201a7abd2b04d7467cbf28531bca7520457dac",
+          provenance: "github-asset-digest-verified",
+        },
+      },
+    },
+    "0.26.3": {
+      tag: "0.26.3",
+      releasedAt: "2026-12-30T11:57:09Z",
+      sources: {
+        "linux-x86_64-gnu": {
+          asset: "delta-0.26.3-x86_64-unknown-linux-gnu.tar.gz",
+          sha256: "ed6731aac082ff1007f884aba210a71a846bd2b94e31ddba6d2f7ead9008b916",
+          provenance: "github-asset-digest-verified",
+        },
+        "linux-x86_64-musl": {
+          asset: "delta-0.26.3-x86_64-unknown-linux-musl.tar.gz",
+          sha256: "b9fb6e6d85b4fa2524b96d9aca47ae3c012de6a0257031a3c64ef368d5380ace",
+          provenance: "github-asset-digest-verified",
+        },
+        "linux-aarch64": {
+          asset: "delta-0.26.3-aarch64-unknown-linux-gnu.tar.gz",
+          sha256: "55cb094e98d559d1449475dd9309d92e5f24abc1762dcf6e7cc8ea718ec96da1",
+          provenance: "github-asset-digest-verified",
+        },
+        "macos-aarch64": {
+          asset: "delta-0.26.3-aarch64-apple-darwin.tar.gz",
+          sha256: "1b054def8f4fd734720751810576e6f283e8160d352ba12a620ced87c608eecd",
+          provenance: "github-asset-digest-verified",
+        },
+        "windows-x86_64": {
+          asset: "delta-0.26.3-x86_64-pc-windows-msvc.zip",
+          sha256: "84f9f47b4cb8d2bb91f15969af45b76dcf2dfc66645b00beadb1b85dfa572f18",
           provenance: "github-asset-digest-verified",
         },
       },
