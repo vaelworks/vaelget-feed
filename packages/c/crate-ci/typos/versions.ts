@@ -1,6 +1,6 @@
 // Machine-updated by eng/update-feed.vts. Do not edit checksums by hand.
 export const RELEASES = {
-  latest: "1.54.0",
+  latest: "1.54.1",
   versions: {
     "1.53.0": {
       tag: "v1.53.0",
@@ -70,6 +70,42 @@ export const RELEASES = {
         "windows-aarch64": {
           asset: "typos-v1.54.0-aarch64-pc-windows-msvc.zip",
           sha256: "f4a11db7e8d547657efe246eed0a5faaf648f8301cba2ba24f32551871d90ad7",
+          provenance: "github-asset-digest-verified",
+        },
+      },
+    },
+    "1.54.1": {
+      tag: "v1.54.1",
+      releasedAt: "2027-01-02T11:34:20Z",
+      sources: {
+        "linux-x86_64": {
+          asset: "typos-v1.54.1-x86_64-unknown-linux-musl.tar.gz",
+          sha256: "35f9abe76a0aa880fec9c7a26534382802481387c1e17635b0988eb76690d295",
+          provenance: "github-asset-digest-verified",
+        },
+        "linux-aarch64": {
+          asset: "typos-v1.54.1-aarch64-unknown-linux-musl.tar.gz",
+          sha256: "714fb318cfb536f31919d11b9876207ee2eae12b60f9d1ed6e9ca457e0ee273a",
+          provenance: "github-asset-digest-verified",
+        },
+        "macos-x86_64": {
+          asset: "typos-v1.54.1-x86_64-apple-darwin.tar.gz",
+          sha256: "cb87c4f7f191911392c6a4f192ce1ca97eeeeb7ad6f7e7a1b898848ec8512fe3",
+          provenance: "github-asset-digest-verified",
+        },
+        "macos-aarch64": {
+          asset: "typos-v1.54.1-aarch64-apple-darwin.tar.gz",
+          sha256: "22741acbf3a9f9b7d70bac5219a93594840f32ec646653eb15b86b9ec3d3ac57",
+          provenance: "github-asset-digest-verified",
+        },
+        "windows-x86_64": {
+          asset: "typos-v1.54.1-x86_64-pc-windows-msvc.zip",
+          sha256: "b47b47694578064d30fa1f13b5f05b87edc9dda81ca9fdc05630c1f1cdb47525",
+          provenance: "github-asset-digest-verified",
+        },
+        "windows-aarch64": {
+          asset: "typos-v1.54.1-aarch64-pc-windows-msvc.zip",
+          sha256: "bc4f51775101a732231c4bdbdb8870ed3010f7f5eb999bcce021892e0107e09c",
           provenance: "github-asset-digest-verified",
         },
       },
